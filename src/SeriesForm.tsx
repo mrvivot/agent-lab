@@ -133,9 +133,15 @@ export default function SeriesForm() {
           </li>
         ))}
       </ul>
-      <p aria-label="Volumen total" className="mt-4 font-semibold">
-        Volumen total: {formatearVolumen(volumenTotal(registros))}
-      </p>
+      {registros.length === 0 ? (
+        <p role="status" className="mt-6 text-slate-400">
+          Todavía no cargaste ninguna serie. ¡Agregá la primera con el formulario!
+        </p>
+      ) : (
+        <p aria-label="Volumen total" className="mt-4 font-semibold">
+          Volumen total: {formatearVolumen(volumenTotal(registros))}
+        </p>
+      )}
     </section>
   );
 }

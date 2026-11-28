@@ -27,6 +27,13 @@ function completar(valores: {
 
 const agregar = () => fireEvent.click(screen.getByRole("button", { name: "Agregar" }));
 const lista = () => screen.getByRole("list", { name: "Registros" });
+const mensajeVacio = () => screen.queryByText(/agregá la primera/i);
+
+function esperarEstadoVacio() {
+  expect(mensajeVacio()).not.toBeNull();
+  expect(within(lista()).queryAllByRole("listitem")).toHaveLength(0);
+  expect(screen.queryByLabelText("Volumen total")).toBeNull();
+}
 
 test("agrega un registro válido a la lista con todos sus datos", () => {
   render(<SeriesForm />);
@@ -54,7 +61,7 @@ test("muestra error y no agrega si el ejercicio está vacío", () => {
   completar({ ejercicio: "   ", series: "3", repeticiones: "10", peso: "50" });
   agregar();
   expect(screen.getByRole("alert").textContent).toMatch(/ejercicio/i);
-  expect(within(lista()).queryAllByRole("listitem")).toHaveLength(0);
+  esperarEstadoVacio();
 });
 
 test.each([
@@ -69,7 +76,7 @@ test.each([
   completar({ ejercicio: "Press banca", ...valores });
   agregar();
   expect(screen.getByRole("alert")).toBeTruthy();
-  expect(within(lista()).queryAllByRole("listitem")).toHaveLength(0);
+  esperarEstadoVacio();
 });
 
 test("limpia el formulario después de agregar", () => {
@@ -96,7 +103,6 @@ const volumen = () => screen.getByLabelText("Volumen total");
 
 test("muestra el volumen total debajo de la lista (3 × 10 × 50 kg = 1.500 kg)", () => {
   render(<SeriesForm />);
-  expect(volumen().textContent).toContain("0 kg");
   completar({ ejercicio: "Sentadilla", series: "3", repeticiones: "10", peso: "50" });
   agregar();
   expect(volumen().textContent).toContain("1.500 kg");
@@ -109,4 +115,30 @@ test("el volumen total se actualiza al agregar una serie", () => {
   completar({ ejercicio: "Press banca", series: "2", repeticiones: "5", peso: "60" });
   agregar();
   expect(volumen().textContent).toContain("2.100 kg");
+});
+
+test("sin series muestra el mensaje de estado vacío, sin registros ni volumen", () => {
+  render(<SeriesForm />);
+  esperarEstadoVacio();
+});
+
+test("al agregar la primera serie desaparece el mensaje y aparecen lista y volumen", () => {
+  render(<SeriesForm />);
+  esperarEstadoVacio();
+  completar({ ejercicio: "Sentadilla", series: "3", repeticiones: "10", peso: "50" });
+  agregar();
+  expect(mensajeVacio()).toBeNull();
+  expect(within(lista()).getAllByRole("listitem")).toHaveLength(1);
+  expect(volumen().textContent).toContain("1.500 kg");
+});
+
+test("con series guardadas no muestra el mensaje de estado vacío", () => {
+  render(<SeriesForm />);
+  completar({ ejercicio: "Remo", series: "3", repeticiones: "12", peso: "40" });
+  agregar();
+  cleanup();
+  render(<SeriesForm />);
+  expect(mensajeVacio()).toBeNull();
+  expect(within(lista()).getAllByRole("listitem")).toHaveLength(1);
+  expect(volumen()).toBeTruthy();
 });
