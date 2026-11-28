@@ -31,6 +31,7 @@ const mensajeVacio = () => screen.queryByText(/agregá la primera/i);
 
 function esperarEstadoVacio() {
   expect(mensajeVacio()).not.toBeNull();
+  expect(mensajeVacio()?.textContent?.trim()).toBe("Todavía no cargaste ninguna serie. ¡Agregá la primera!");
   expect(within(lista()).queryAllByRole("listitem")).toHaveLength(0);
   expect(screen.queryByLabelText("Volumen total")).toBeNull();
   expect(screen.queryByLabelText("Mejor serie")).toBeNull();
