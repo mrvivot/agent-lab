@@ -1,4 +1,5 @@
-import { FormEvent, useState } from "react";
+import { FormEvent, Fragment, useState } from "react";
+import { agruparPorDia, fechaLocal, registrosDeHoy } from "./fechas";
 import { cargarRegistros, guardarRegistros } from "./registrosPersistencia";
 import { formatearSerie, mejorSerie } from "./mejorSerie";
 import { formatearVolumen, volumenTotal } from "./volumen";
@@ -9,6 +10,8 @@ export type Registro = {
   series: number;
   repeticiones: number;
   peso: number;
+  /** Día en que se cargó la serie (ISO "AAAA-MM-DD", hora local). Ausente en datos viejos. */
+  fecha?: string;
 };
 
 const camposVacios = { ejercicio: "", series: "", repeticiones: "", peso: "" };
@@ -31,7 +34,14 @@ function parseNumero(valor: string, entero: boolean, minimo: number): number | n
   return n;
 }
 
-export default function SeriesForm() {
+type Props = {
+  /** Devuelve el momento actual. Se inyecta para que los tests no dependan del día. */
+  ahora?: () => Date;
+};
+
+const ahoraReal = () => new Date();
+
+export default function SeriesForm({ ahora = ahoraReal }: Props) {
   const [campos, setCampos] = useState(camposVacios);
   const [registros, setRegistros] = useState<Registro[]>(cargarRegistros);
   const [errores, setErrores] = useState<Errores>({});
@@ -63,7 +73,7 @@ export default function SeriesForm() {
 
     const nuevos = [
       ...registros,
-      { id: siguienteId, ejercicio, series, repeticiones, peso },
+      { id: siguienteId, ejercicio, series, repeticiones, peso, fecha: fechaLocal(ahora()) },
     ];
     setRegistros(nuevos);
     guardarRegistros(nuevos);
@@ -78,7 +88,10 @@ export default function SeriesForm() {
     guardarRegistros(nuevos);
   };
 
-  const mejor = mejorSerie(registros);
+  const momento = ahora();
+  const grupos = agruparPorDia(registros, momento);
+  const deHoy = registrosDeHoy(registros, momento);
+  const mejor = mejorSerie(deHoy);
 
   const camposConError = (Object.keys(etiquetas) as Campo[]).filter((c) => errores[c]);
 
@@ -178,33 +191,44 @@ export default function SeriesForm() {
       </form>
 
       <ul aria-label="Registros" className="mt-6 flex flex-col gap-2">
-        {registros.map((r) => (
-          <li
-            key={r.id}
-            className="flex items-center justify-between gap-2 rounded bg-slate-800 px-3 py-2"
-          >
-            <span>
-              {r.ejercicio} — {r.series} series × {r.repeticiones} reps — {r.peso} kg
-            </span>
-            <button
-              type="button"
-              onClick={() => eliminar(r.id)}
-              aria-label={`Eliminar ${r.ejercicio}: ${r.series} series × ${r.repeticiones} reps — ${r.peso} kg`}
-              className="rounded px-2 py-1 text-sm text-red-300 hover:bg-slate-700"
-            >
-              Eliminar
-            </button>
-          </li>
+        {grupos.map((grupo) => (
+          <Fragment key={grupo.fecha ?? "sin-fecha"}>
+            <li role="presentation" className="mt-2 first:mt-0">
+              <h2 className="text-sm font-semibold uppercase tracking-wide text-slate-400">
+                {grupo.titulo}
+              </h2>
+            </li>
+            {grupo.registros.map((r) => (
+              <li
+                key={r.id}
+                className="flex items-center justify-between gap-2 rounded bg-slate-800 px-3 py-2"
+              >
+                <span>
+                  {r.ejercicio} — {r.series} series × {r.repeticiones} reps — {r.peso} kg
+                </span>
+                <button
+                  type="button"
+                  onClick={() => eliminar(r.id)}
+                  aria-label={`Eliminar ${r.ejercicio}: ${r.series} series × ${r.repeticiones} reps — ${r.peso} kg`}
+                  className="rounded px-2 py-1 text-sm text-red-300 hover:bg-slate-700"
+                >
+                  Eliminar
+                </button>
+              </li>
+            ))}
+          </Fragment>
         ))}
       </ul>
-      {registros.length === 0 ? (
+      {deHoy.length === 0 ? (
         <p role="status" className="mt-6 text-slate-400">
-          Todavía no cargaste ninguna serie. ¡Agregá la primera!
+          {registros.length === 0
+            ? "Todavía no cargaste ninguna serie. ¡Agregá la primera!"
+            : "Hoy todavía no cargaste ninguna serie. ¡Agregá la primera!"}
         </p>
       ) : (
         <>
           <p aria-label="Volumen total" className="mt-4 font-semibold">
-            Volumen total: {formatearVolumen(volumenTotal(registros))}
+            Volumen total: {formatearVolumen(volumenTotal(deHoy))}
           </p>
           {mejor && (
             <p aria-label="Mejor serie" className="mt-1 text-slate-300">
