@@ -1,7 +1,8 @@
 // @vitest-environment jsdom
-import { afterEach, beforeEach, expect, test } from "vitest";
+import { afterEach, beforeEach, describe, expect, test } from "vitest";
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
-import SeriesForm from "./SeriesForm";
+import SeriesForm, { type Registro } from "./SeriesForm";
+import { CLAVE_REGISTROS } from "./registrosPersistencia";
 
 beforeEach(() => localStorage.clear());
 afterEach(cleanup);
@@ -297,4 +298,121 @@ test("la mejor serie se actualiza al agregar y al eliminar", () => {
   expect(mejor().textContent).toBe("Mejor serie: 50 kg × 10");
   fireEvent.click(botonEliminar(/eliminar sentadilla/i));
   esperarEstadoVacio();
+});
+
+describe("historial por día", () => {
+  // Sábado 28/11/2026 a las 22:15, hora local.
+  const AHORA = () => new Date(2026, 10, 28, 22, 15);
+
+  const reg = (id: number, ejercicio: string, peso: number, fecha?: string): Registro => ({
+    id,
+    ejercicio,
+    series: 1,
+    repeticiones: 10,
+    peso,
+    ...(fecha ? { fecha } : {}),
+  });
+
+  const sembrar = (registros: Registro[]) =>
+    localStorage.setItem(CLAVE_REGISTROS, JSON.stringify(registros));
+
+  const titulos = () => within(lista()).getAllByRole("heading").map((h) => h.textContent);
+
+  /** Ejercicios agrupados bajo cada encabezado, en el orden en que se muestran. */
+  function gruposMostrados(): Record<string, string[]> {
+    const grupos: Record<string, string[]> = {};
+    let actual = "";
+    for (const li of Array.from(lista().children)) {
+      const h = li.querySelector("h2");
+      if (h) {
+        actual = h.textContent ?? "";
+        grupos[actual] = [];
+      } else {
+        grupos[actual].push(li.querySelector("span")?.textContent?.split(" — ")[0] ?? "");
+      }
+    }
+    return grupos;
+  }
+
+  test("una serie nueva aparece bajo 'Hoy'", () => {
+    render(<SeriesForm ahora={AHORA} />);
+    cargar("Sentadilla", "10", "50");
+    expect(titulos()).toEqual(["Hoy"]);
+    expect(gruposMostrados()).toEqual({ Hoy: ["Sentadilla"] });
+  });
+
+  test("encabezados Hoy / Ayer / dd/mm en orden descendente y Sin fecha al final", () => {
+    sembrar([
+      reg(1, "Viejo", 10),
+      reg(2, "Martes", 20, "2026-11-24"),
+      reg(3, "Ayer", 30, "2026-11-27"),
+      reg(4, "Miércoles", 40, "2026-11-25"),
+      reg(5, "Hoy", 50, "2026-11-28"),
+    ]);
+    render(<SeriesForm ahora={AHORA} />);
+    expect(titulos()).toEqual(["Hoy", "Ayer", "25/11", "24/11", "Sin fecha"]);
+    expect(gruposMostrados()).toEqual({
+      Hoy: ["Hoy"],
+      Ayer: ["Ayer"],
+      "25/11": ["Miércoles"],
+      "24/11": ["Martes"],
+      "Sin fecha": ["Viejo"],
+    });
+    // Los encabezados no cuentan como series.
+    expect(within(lista()).getAllByRole("listitem")).toHaveLength(5);
+  });
+
+  test("datos viejos sin fecha cargan sin romper y aparecen en 'Sin fecha'", () => {
+    sembrar([reg(1, "Press banca", 60), reg(2, "Remo", 40)]);
+    render(<SeriesForm ahora={AHORA} />);
+    expect(titulos()).toEqual(["Sin fecha"]);
+    expect(gruposMostrados()).toEqual({ "Sin fecha": ["Press banca", "Remo"] });
+  });
+
+  test("volumen y mejor serie consideran solo las series de hoy", () => {
+    sembrar([
+      reg(1, "Peso muerto", 200, "2026-11-27"),
+      reg(2, "Sentadilla", 100),
+      reg(3, "Press banca", 60, "2026-11-28"),
+      reg(4, "Remo", 40, "2026-11-28"),
+    ]);
+    render(<SeriesForm ahora={AHORA} />);
+    // Hoy: 1 × 10 × 60 + 1 × 10 × 40 = 1.000 kg; mejor serie de hoy: 60 kg × 10.
+    expect(volumen().textContent).toContain("1.000 kg");
+    expect(mejor().textContent).toBe("Mejor serie: 60 kg × 10");
+  });
+
+  test("si hoy no hay series no muestra métricas aunque haya historial", () => {
+    sembrar([reg(1, "Peso muerto", 200, "2026-11-27"), reg(2, "Sentadilla", 100)]);
+    render(<SeriesForm ahora={AHORA} />);
+    expect(screen.queryByLabelText("Volumen total")).toBeNull();
+    expect(screen.queryByLabelText("Mejor serie")).toBeNull();
+    expect(screen.getByRole("status").textContent).toMatch(/hoy todavía no cargaste/i);
+    expect(within(lista()).getAllByRole("listitem")).toHaveLength(2);
+
+    cargar("Remo", "12", "40");
+    expect(volumen().textContent).toContain("480 kg");
+    expect(mejor().textContent).toBe("Mejor serie: 40 kg × 12");
+  });
+
+  test("las series de ayer no cuentan cuando el 'ahora' avanza un día", () => {
+    sembrar([reg(1, "Sentadilla", 100, "2026-11-28")]);
+    render(<SeriesForm ahora={() => new Date(2026, 10, 29, 9, 0)} />);
+    expect(titulos()).toEqual(["Ayer"]);
+    expect(screen.queryByLabelText("Volumen total")).toBeNull();
+  });
+
+  test.each([
+    ["Hoy", /eliminar hoy/i],
+    ["25/11", /eliminar miércoles/i],
+    ["Sin fecha", /eliminar viejo/i],
+  ])("eliminar funciona dentro del grupo %s", (grupo, boton) => {
+    sembrar([reg(1, "Viejo", 10), reg(2, "Miércoles", 40, "2026-11-25"), reg(3, "Hoy", 50, "2026-11-28"), reg(4, "Otro hoy", 20, "2026-11-28")]);
+    render(<SeriesForm ahora={AHORA} />);
+    fireEvent.click(botonEliminar(boton));
+    expect(within(lista()).getAllByRole("listitem")).toHaveLength(3);
+    const restantes = JSON.parse(localStorage.getItem(CLAVE_REGISTROS) ?? "[]") as Registro[];
+    expect(restantes).toHaveLength(3);
+    if (grupo !== "Hoy") expect(titulos()).not.toContain(grupo);
+  });
 });

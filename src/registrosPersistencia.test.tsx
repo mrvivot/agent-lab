@@ -1,9 +1,9 @@
 // @vitest-environment jsdom
-import { afterEach, beforeEach, expect, test } from "vitest";
+import { afterEach, beforeEach, describe, expect, test } from "vitest";
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import SeriesForm, { type Registro } from "./SeriesForm";
 import App from "./App";
-import { CLAVE_REGISTROS } from "./registrosPersistencia";
+import { CLAVE_REGISTROS, cargarRegistros } from "./registrosPersistencia";
 
 beforeEach(() => localStorage.clear());
 afterEach(cleanup);
@@ -20,18 +20,21 @@ function agregarRegistro(ejercicio: string, series: string, repeticiones: string
 
 const guardados = (): Registro[] => JSON.parse(localStorage.getItem(CLAVE_REGISTROS) ?? "null");
 
+// Sábado 28/11/2026 a las 22:15, hora local.
+const AHORA = () => new Date(2026, 10, 28, 22, 15);
+
 test("guarda la lista completa en localStorage cada vez que se agrega un registro", () => {
-  render(<SeriesForm />);
+  render(<SeriesForm ahora={AHORA} />);
 
   agregarRegistro("Sentadilla", "4", "8", "82.5");
   expect(guardados()).toEqual([
-    { id: 1, ejercicio: "Sentadilla", series: 4, repeticiones: 8, peso: 82.5 },
+    { id: 1, ejercicio: "Sentadilla", series: 4, repeticiones: 8, peso: 82.5, fecha: "2026-11-28" },
   ]);
 
   agregarRegistro("Remo", "3", "12", "40");
   expect(guardados()).toEqual([
-    { id: 1, ejercicio: "Sentadilla", series: 4, repeticiones: 8, peso: 82.5 },
-    { id: 2, ejercicio: "Remo", series: 3, repeticiones: 12, peso: 40 },
+    { id: 1, ejercicio: "Sentadilla", series: 4, repeticiones: 8, peso: 82.5, fecha: "2026-11-28" },
+    { id: 2, ejercicio: "Remo", series: 3, repeticiones: 12, peso: 40, fecha: "2026-11-28" },
   ]);
 });
 
@@ -104,4 +107,58 @@ test.each([
   agregarRegistro("Sentadilla", "4", "8", "80");
   expect(within(lista()).getAllByRole("listitem")).toHaveLength(1);
   expect(guardados()).toHaveLength(1);
+});
+
+describe("migración de registros sin fecha", () => {
+  const viejos = [
+    { id: 1, ejercicio: "Press banca", series: 3, repeticiones: 10, peso: 60 },
+    { id: 2, ejercicio: "Dominadas", series: 4, repeticiones: 6, peso: 0 },
+  ];
+
+  test("cargarRegistros conserva los registros sin fecha tal cual, sin inventarles una", () => {
+    localStorage.setItem(CLAVE_REGISTROS, JSON.stringify(viejos));
+    expect(cargarRegistros()).toEqual(viejos);
+    expect(cargarRegistros().every((r) => !("fecha" in r))).toBe(true);
+  });
+
+  test("mezcla de registros con y sin fecha carga todos", () => {
+    const mezcla = [...viejos, { id: 3, ejercicio: "Remo", series: 3, repeticiones: 12, peso: 40, fecha: "2026-11-27" }];
+    localStorage.setItem(CLAVE_REGISTROS, JSON.stringify(mezcla));
+    expect(cargarRegistros()).toEqual(mezcla);
+  });
+
+  test.each([
+    ["formato incorrecto", "28/11/2026"],
+    ["día inexistente", "2026-02-30"],
+    ["no es string", 20261128],
+    ["null", null],
+  ])("una fecha inválida (%s) se descarta y el registro se conserva sin fecha", (_, fecha) => {
+    localStorage.setItem(
+      CLAVE_REGISTROS,
+      JSON.stringify([{ id: 1, ejercicio: "Curl", series: 3, repeticiones: 12, peso: 15, fecha }]),
+    );
+    expect(cargarRegistros()).toEqual([
+      { id: 1, ejercicio: "Curl", series: 3, repeticiones: 12, peso: 15 },
+    ]);
+  });
+
+  test("los datos viejos se muestran en 'Sin fecha' y las series nuevas en 'Hoy'", () => {
+    localStorage.setItem(CLAVE_REGISTROS, JSON.stringify(viejos));
+    render(<SeriesForm ahora={AHORA} />);
+    agregarRegistro("Sentadilla", "4", "8", "80");
+
+    const titulos = within(lista()).getAllByRole("heading").map((h) => h.textContent);
+    expect(titulos).toEqual(["Hoy", "Sin fecha"]);
+    expect(guardados()).toEqual([
+      ...viejos,
+      { id: 3, ejercicio: "Sentadilla", series: 4, repeticiones: 8, peso: 80, fecha: "2026-11-28" },
+    ]);
+  });
+
+  test("guardar después de migrar no les agrega fecha a los registros viejos", () => {
+    localStorage.setItem(CLAVE_REGISTROS, JSON.stringify(viejos));
+    render(<SeriesForm ahora={AHORA} />);
+    fireEvent.click(within(lista()).getByRole("button", { name: /eliminar dominadas/i }));
+    expect(guardados()).toEqual([viejos[0]]);
+  });
 });
