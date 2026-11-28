@@ -202,3 +202,61 @@ test("los errores por campo desaparecen tras un alta correcta", () => {
   expect(document.getElementById("error-repeticiones")).toBeNull();
   expect(within(lista()).getAllByRole("listitem")).toHaveLength(1);
 });
+
+const botonEliminar = (nombre: RegExp) =>
+  within(lista()).getByRole("button", { name: nombre });
+
+function cargarDos() {
+  completar({ ejercicio: "Sentadilla", series: "3", repeticiones: "10", peso: "50" });
+  agregar();
+  completar({ ejercicio: "Press banca", series: "2", repeticiones: "5", peso: "60" });
+  agregar();
+}
+
+test("cada serie tiene un botón de eliminar con nombre accesible que la identifica", () => {
+  render(<SeriesForm />);
+  cargarDos();
+  expect(botonEliminar(/eliminar sentadilla/i)).toBeTruthy();
+  expect(botonEliminar(/eliminar press banca/i)).toBeTruthy();
+});
+
+test("con 2 series, eliminar una deja 1 y recalcula el volumen", () => {
+  render(<SeriesForm />);
+  cargarDos();
+  expect(volumen().textContent).toContain("2.100 kg");
+  fireEvent.click(botonEliminar(/eliminar sentadilla/i));
+  const items = within(lista()).getAllByRole("listitem");
+  expect(items).toHaveLength(1);
+  expect(items[0].textContent).toContain("Press banca");
+  expect(volumen().textContent).toContain("600 kg");
+});
+
+test("eliminar la última serie muestra el estado vacío", () => {
+  render(<SeriesForm />);
+  completar({ ejercicio: "Remo", series: "3", repeticiones: "12", peso: "40" });
+  agregar();
+  fireEvent.click(botonEliminar(/eliminar remo/i));
+  esperarEstadoVacio();
+});
+
+test("después de recargar, la serie eliminada no aparece", () => {
+  render(<SeriesForm />);
+  cargarDos();
+  fireEvent.click(botonEliminar(/eliminar sentadilla/i));
+  cleanup();
+  render(<SeriesForm />);
+  const items = within(lista()).getAllByRole("listitem");
+  expect(items).toHaveLength(1);
+  expect(items[0].textContent).toContain("Press banca");
+  expect(lista().textContent).not.toContain("Sentadilla");
+});
+
+test("eliminar todas y recargar mantiene el estado vacío", () => {
+  render(<SeriesForm />);
+  completar({ ejercicio: "Remo", series: "3", repeticiones: "12", peso: "40" });
+  agregar();
+  fireEvent.click(botonEliminar(/eliminar remo/i));
+  cleanup();
+  render(<SeriesForm />);
+  esperarEstadoVacio();
+});

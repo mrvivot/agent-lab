@@ -71,6 +71,12 @@ export default function SeriesForm() {
     setErrores({});
   };
 
+  const eliminar = (id: number) => {
+    const nuevos = registros.filter((r) => r.id !== id);
+    setRegistros(nuevos);
+    guardarRegistros(nuevos);
+  };
+
   const camposConError = (Object.keys(etiquetas) as Campo[]).filter((c) => errores[c]);
 
   const propsError = (campo: Campo) =>
@@ -170,8 +176,21 @@ export default function SeriesForm() {
 
       <ul aria-label="Registros" className="mt-6 flex flex-col gap-2">
         {registros.map((r) => (
-          <li key={r.id} className="rounded bg-slate-800 px-3 py-2">
-            {r.ejercicio} — {r.series} series × {r.repeticiones} reps — {r.peso} kg
+          <li
+            key={r.id}
+            className="flex items-center justify-between gap-2 rounded bg-slate-800 px-3 py-2"
+          >
+            <span>
+              {r.ejercicio} — {r.series} series × {r.repeticiones} reps — {r.peso} kg
+            </span>
+            <button
+              type="button"
+              onClick={() => eliminar(r.id)}
+              aria-label={`Eliminar ${r.ejercicio}: ${r.series} series × ${r.repeticiones} reps — ${r.peso} kg`}
+              className="rounded px-2 py-1 text-sm text-red-300 hover:bg-slate-700"
+            >
+              Eliminar
+            </button>
           </li>
         ))}
       </ul>
