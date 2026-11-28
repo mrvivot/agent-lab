@@ -35,16 +35,17 @@ function migrarRegistro(r: Registro): Registro {
 }
 
 /**
- * Lee los registros guardados. Si no hay nada, o los datos están corruptos
- * o con un formato inesperado, devuelve una lista vacía.
+ * Lee los registros guardados. Si no hay nada, el JSON no se puede parsear
+ * o no es una lista, devuelve una lista vacía. Los elementos con formato
+ * inválido se descartan uno por uno y se conservan los demás.
  */
 export function cargarRegistros(): Registro[] {
   try {
     const crudo = window.localStorage.getItem(CLAVE_REGISTROS);
     if (crudo === null) return [];
     const datos: unknown = JSON.parse(crudo);
-    if (!Array.isArray(datos) || !datos.every(esRegistro)) return [];
-    return datos.map(migrarRegistro);
+    if (!Array.isArray(datos)) return [];
+    return datos.filter(esRegistro).map(migrarRegistro);
   } catch {
     return [];
   }

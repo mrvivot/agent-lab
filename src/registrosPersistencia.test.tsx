@@ -109,6 +109,22 @@ test.each([
   expect(guardados()).toHaveLength(1);
 });
 
+test("con registros válidos y uno inválido descarta solo el inválido y conserva los demás", () => {
+  const validos = [
+    { id: 1, ejercicio: "Press banca", series: 3, repeticiones: 10, peso: 60 },
+    { id: 3, ejercicio: "Remo", series: 3, repeticiones: 12, peso: 40, fecha: "2026-11-27" },
+  ];
+  const invalido = { id: 2, ejercicio: "Dominadas", series: -4, repeticiones: 6, peso: 0 };
+  localStorage.setItem(CLAVE_REGISTROS, JSON.stringify([validos[0], invalido, validos[1]]));
+
+  expect(cargarRegistros()).toEqual(validos);
+
+  render(<SeriesForm ahora={AHORA} />);
+  const items = within(lista()).getAllByRole("listitem");
+  expect(items).toHaveLength(2);
+  expect(items.some((li) => li.textContent?.includes("Dominadas"))).toBe(false);
+});
+
 describe("migración de registros sin fecha", () => {
   const viejos = [
     { id: 1, ejercicio: "Press banca", series: 3, repeticiones: 10, peso: 60 },
