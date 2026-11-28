@@ -199,7 +199,7 @@ export default function SeriesForm() {
       </ul>
       {registros.length === 0 ? (
         <p role="status" className="mt-6 text-slate-400">
-          Todavía no cargaste ninguna serie. ¡Agregá la primera con el formulario!
+          Todavía no cargaste ninguna serie. ¡Agregá la primera!
         </p>
       ) : (
         <>
