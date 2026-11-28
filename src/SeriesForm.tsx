@@ -1,5 +1,6 @@
 import { FormEvent, useState } from "react";
 import { cargarRegistros, guardarRegistros } from "./registrosPersistencia";
+import { formatearSerie, mejorSerie } from "./mejorSerie";
 import { formatearVolumen, volumenTotal } from "./volumen";
 
 export type Registro = {
@@ -76,6 +77,8 @@ export default function SeriesForm() {
     setRegistros(nuevos);
     guardarRegistros(nuevos);
   };
+
+  const mejor = mejorSerie(registros);
 
   const camposConError = (Object.keys(etiquetas) as Campo[]).filter((c) => errores[c]);
 
@@ -199,9 +202,16 @@ export default function SeriesForm() {
           Todavía no cargaste ninguna serie. ¡Agregá la primera con el formulario!
         </p>
       ) : (
-        <p aria-label="Volumen total" className="mt-4 font-semibold">
-          Volumen total: {formatearVolumen(volumenTotal(registros))}
-        </p>
+        <>
+          <p aria-label="Volumen total" className="mt-4 font-semibold">
+            Volumen total: {formatearVolumen(volumenTotal(registros))}
+          </p>
+          {mejor && (
+            <p aria-label="Mejor serie" className="mt-1 text-slate-300">
+              Mejor serie: {formatearSerie(mejor)}
+            </p>
+          )}
+        </>
       )}
     </section>
   );

@@ -33,6 +33,7 @@ function esperarEstadoVacio() {
   expect(mensajeVacio()).not.toBeNull();
   expect(within(lista()).queryAllByRole("listitem")).toHaveLength(0);
   expect(screen.queryByLabelText("Volumen total")).toBeNull();
+  expect(screen.queryByLabelText("Mejor serie")).toBeNull();
 }
 
 test("agrega un registro válido a la lista con todos sus datos", () => {
@@ -258,5 +259,41 @@ test("eliminar todas y recargar mantiene el estado vacío", () => {
   fireEvent.click(botonEliminar(/eliminar remo/i));
   cleanup();
   render(<SeriesForm />);
+  esperarEstadoVacio();
+});
+
+const mejor = () => screen.getByLabelText("Mejor serie");
+
+function cargar(ejercicio: string, repeticiones: string, peso: string) {
+  completar({ ejercicio, series: "1", repeticiones, peso });
+  agregar();
+}
+
+test("con 50 kg × 10 y 60 kg × 5 muestra «Mejor serie: 60 kg × 5» debajo del volumen", () => {
+  render(<SeriesForm />);
+  cargar("Sentadilla", "10", "50");
+  cargar("Sentadilla", "5", "60");
+  expect(mejor().textContent).toBe("Mejor serie: 60 kg × 5");
+  expect(
+    volumen().compareDocumentPosition(mejor()) & Node.DOCUMENT_POSITION_FOLLOWING,
+  ).toBeTruthy();
+});
+
+test("con empate de peso muestra la de más repeticiones (60 kg × 8)", () => {
+  render(<SeriesForm />);
+  cargar("Press banca", "5", "60");
+  cargar("Press banca", "8", "60");
+  expect(mejor().textContent).toBe("Mejor serie: 60 kg × 8");
+});
+
+test("la mejor serie se actualiza al agregar y al eliminar", () => {
+  render(<SeriesForm />);
+  cargar("Sentadilla", "10", "50");
+  expect(mejor().textContent).toBe("Mejor serie: 50 kg × 10");
+  cargar("Peso muerto", "5", "60");
+  expect(mejor().textContent).toBe("Mejor serie: 60 kg × 5");
+  fireEvent.click(botonEliminar(/eliminar peso muerto/i));
+  expect(mejor().textContent).toBe("Mejor serie: 50 kg × 10");
+  fireEvent.click(botonEliminar(/eliminar sentadilla/i));
   esperarEstadoVacio();
 });
