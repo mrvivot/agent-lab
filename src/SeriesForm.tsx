@@ -12,10 +12,20 @@ export type Registro = {
 
 const camposVacios = { ejercicio: "", series: "", repeticiones: "", peso: "" };
 
-function parseNumero(valor: string, entero: boolean): number | null {
+type Campo = keyof typeof camposVacios;
+type Errores = Partial<Record<Campo, string>>;
+
+const etiquetas: Record<Campo, string> = {
+  ejercicio: "Ejercicio",
+  series: "Series",
+  repeticiones: "Repeticiones",
+  peso: "Peso (kg)",
+};
+
+function parseNumero(valor: string, entero: boolean, minimo: number): number | null {
   if (valor.trim() === "") return null;
   const n = Number(valor);
-  if (!Number.isFinite(n) || n < 0) return null;
+  if (!Number.isFinite(n) || n < minimo) return null;
   if (entero && !Number.isInteger(n)) return null;
   return n;
 }
@@ -23,29 +33,30 @@ function parseNumero(valor: string, entero: boolean): number | null {
 export default function SeriesForm() {
   const [campos, setCampos] = useState(camposVacios);
   const [registros, setRegistros] = useState<Registro[]>(cargarRegistros);
-  const [error, setError] = useState<string | null>(null);
+  const [errores, setErrores] = useState<Errores>({});
   const [siguienteId, setSiguienteId] = useState(
     () => registros.reduce((max, r) => Math.max(max, r.id), 0) + 1,
   );
 
-  const actualizar = (campo: keyof typeof camposVacios) => (valor: string) =>
+  const actualizar = (campo: Campo) => (valor: string) =>
     setCampos((prev) => ({ ...prev, [campo]: valor }));
 
   const handleSubmit = (e: FormEvent) => {
     e.preventDefault();
     const ejercicio = campos.ejercicio.trim();
-    const series = parseNumero(campos.series, true);
-    const repeticiones = parseNumero(campos.repeticiones, true);
-    const peso = parseNumero(campos.peso, false);
+    const series = parseNumero(campos.series, true, 0);
+    const repeticiones = parseNumero(campos.repeticiones, true, 1);
+    const peso = parseNumero(campos.peso, false, 0);
 
-    if (ejercicio === "") {
-      setError("El ejercicio no puede estar vacío.");
-      return;
-    }
-    if (series === null || repeticiones === null || peso === null) {
-      setError(
-        "Series y repeticiones deben ser enteros ≥ 0 y el peso un número ≥ 0.",
-      );
+    const nuevosErrores: Errores = {};
+    if (ejercicio === "") nuevosErrores.ejercicio = "El ejercicio no puede estar vacío.";
+    if (series === null) nuevosErrores.series = "Las series deben ser un número entero ≥ 0.";
+    if (repeticiones === null)
+      nuevosErrores.repeticiones = "Las repeticiones deben ser un número entero ≥ 1.";
+    if (peso === null) nuevosErrores.peso = "El peso debe ser un número ≥ 0.";
+
+    if (series === null || repeticiones === null || peso === null || ejercicio === "") {
+      setErrores(nuevosErrores);
       return;
     }
 
@@ -57,8 +68,22 @@ export default function SeriesForm() {
     guardarRegistros(nuevos);
     setSiguienteId((id) => id + 1);
     setCampos(camposVacios);
-    setError(null);
+    setErrores({});
   };
+
+  const camposConError = (Object.keys(etiquetas) as Campo[]).filter((c) => errores[c]);
+
+  const propsError = (campo: Campo) =>
+    errores[campo]
+      ? { "aria-invalid": true, "aria-describedby": `error-${campo}` }
+      : {};
+
+  const mensajeError = (campo: Campo) =>
+    errores[campo] && (
+      <p id={`error-${campo}`} className="text-sm text-red-400">
+        {errores[campo]}
+      </p>
+    );
 
   const inputClass =
     "rounded bg-slate-800 border border-slate-600 px-2 py-1 text-slate-100";
@@ -71,51 +96,68 @@ export default function SeriesForm() {
         aria-label="Registrar serie"
         className="flex flex-col gap-3"
       >
-        <label className="flex flex-col gap-1">
-          Ejercicio
-          <input
-            type="text"
-            value={campos.ejercicio}
-            onChange={(e) => actualizar("ejercicio")(e.target.value)}
-            className={inputClass}
-          />
-        </label>
-        <label className="flex flex-col gap-1">
-          Series
-          <input
-            type="number"
-            min={0}
-            step={1}
-            value={campos.series}
-            onChange={(e) => actualizar("series")(e.target.value)}
-            className={inputClass}
-          />
-        </label>
-        <label className="flex flex-col gap-1">
-          Repeticiones
-          <input
-            type="number"
-            min={0}
-            step={1}
-            value={campos.repeticiones}
-            onChange={(e) => actualizar("repeticiones")(e.target.value)}
-            className={inputClass}
-          />
-        </label>
-        <label className="flex flex-col gap-1">
-          Peso (kg)
-          <input
-            type="number"
-            min={0}
-            step="any"
-            value={campos.peso}
-            onChange={(e) => actualizar("peso")(e.target.value)}
-            className={inputClass}
-          />
-        </label>
-        {error && (
+        <div className="flex flex-col gap-1">
+          <label className="flex flex-col gap-1">
+            Ejercicio
+            <input
+              type="text"
+              value={campos.ejercicio}
+              {...propsError("ejercicio")}
+              onChange={(e) => actualizar("ejercicio")(e.target.value)}
+              className={inputClass}
+            />
+          </label>
+          {mensajeError("ejercicio")}
+        </div>
+        <div className="flex flex-col gap-1">
+          <label className="flex flex-col gap-1">
+            Series
+            <input
+              type="number"
+              min={0}
+              step={1}
+              value={campos.series}
+              {...propsError("series")}
+              onChange={(e) => actualizar("series")(e.target.value)}
+              className={inputClass}
+            />
+          </label>
+          {mensajeError("series")}
+        </div>
+        <div className="flex flex-col gap-1">
+          <label className="flex flex-col gap-1">
+            Repeticiones
+            <input
+              type="number"
+              min={1}
+              step={1}
+              value={campos.repeticiones}
+              {...propsError("repeticiones")}
+              onChange={(e) => actualizar("repeticiones")(e.target.value)}
+              className={inputClass}
+            />
+          </label>
+          {mensajeError("repeticiones")}
+        </div>
+        <div className="flex flex-col gap-1">
+          <label className="flex flex-col gap-1">
+            Peso (kg)
+            <input
+              type="number"
+              min={0}
+              step="any"
+              value={campos.peso}
+              {...propsError("peso")}
+              onChange={(e) => actualizar("peso")(e.target.value)}
+              className={inputClass}
+            />
+          </label>
+          {mensajeError("peso")}
+        </div>
+        {camposConError.length > 0 && (
           <p role="alert" className="text-red-400">
-            {error}
+            Revisá los campos marcados:{" "}
+            {camposConError.map((c) => etiquetas[c]).join(", ")}.
           </p>
         )}
         <button

@@ -142,3 +142,63 @@ test("con series guardadas no muestra el mensaje de estado vacío", () => {
   expect(within(lista()).getAllByRole("listitem")).toHaveLength(1);
   expect(volumen()).toBeTruthy();
 });
+
+function errorDelCampo(label: string): string | null {
+  const input = screen.getByLabelText(label);
+  if (input.getAttribute("aria-invalid") !== "true") return null;
+  const id = input.getAttribute("aria-describedby");
+  return id ? (document.getElementById(id)?.textContent ?? null) : null;
+}
+
+test("con repeticiones en 0 no guarda y muestra el error junto al campo", () => {
+  render(<SeriesForm />);
+  completar({ ejercicio: "Sentadilla", series: "3", repeticiones: "0", peso: "50" });
+  agregar();
+  expect(errorDelCampo("Repeticiones")).toMatch(/repeticiones.*≥ 1/i);
+  expect(errorDelCampo("Peso (kg)")).toBeNull();
+  expect(errorDelCampo("Series")).toBeNull();
+  expect(screen.getByRole("alert").textContent).toContain("Repeticiones");
+  esperarEstadoVacio();
+});
+
+test("con peso negativo no guarda y muestra el error junto al campo", () => {
+  render(<SeriesForm />);
+  completar({ ejercicio: "Sentadilla", series: "3", repeticiones: "10", peso: "-5" });
+  agregar();
+  expect(errorDelCampo("Peso (kg)")).toMatch(/peso.*≥ 0/i);
+  expect(errorDelCampo("Repeticiones")).toBeNull();
+  expect(screen.getByRole("alert").textContent).toContain("Peso (kg)");
+  esperarEstadoVacio();
+});
+
+test("muestra un error por cada campo inválido a la vez", () => {
+  render(<SeriesForm />);
+  completar({ ejercicio: "Sentadilla", series: "3", repeticiones: "0", peso: "-1" });
+  agregar();
+  expect(errorDelCampo("Repeticiones")).not.toBeNull();
+  expect(errorDelCampo("Peso (kg)")).not.toBeNull();
+  expect(errorDelCampo("Ejercicio")).toBeNull();
+  esperarEstadoVacio();
+});
+
+test("con 1 repetición y peso 0 se guarda como antes", () => {
+  render(<SeriesForm />);
+  completar({ ejercicio: "Dominadas", series: "1", repeticiones: "1", peso: "0" });
+  agregar();
+  expect(within(lista()).getAllByRole("listitem")).toHaveLength(1);
+  expect(errorDelCampo("Repeticiones")).toBeNull();
+  expect(errorDelCampo("Peso (kg)")).toBeNull();
+  expect(screen.queryByRole("alert")).toBeNull();
+});
+
+test("los errores por campo desaparecen tras un alta correcta", () => {
+  render(<SeriesForm />);
+  completar({ ejercicio: "Remo", series: "3", repeticiones: "0", peso: "40" });
+  agregar();
+  expect(errorDelCampo("Repeticiones")).not.toBeNull();
+  completar({ repeticiones: "12" });
+  agregar();
+  expect(errorDelCampo("Repeticiones")).toBeNull();
+  expect(document.getElementById("error-repeticiones")).toBeNull();
+  expect(within(lista()).getAllByRole("listitem")).toHaveLength(1);
+});
