@@ -1,6 +1,8 @@
 import { KeyboardEvent, useRef, useState } from "react";
 import SeriesForm from "./SeriesForm";
 import Progreso from "./Progreso";
+import AuthPanel from "./auth/AuthPanel";
+import type { ClienteAuth } from "./auth/supabaseClient";
 
 const VISTAS = [
   { id: "registro", etiqueta: "Registro" },
@@ -12,9 +14,11 @@ type Vista = (typeof VISTAS)[number]["id"];
 type Props = {
   /** Devuelve el momento actual. Se inyecta para que los tests no dependan del día. */
   ahora?: () => Date;
+  /** Cliente de Supabase para el panel de acceso. Si no se pasa, se usa el de la app. */
+  clienteAuth?: ClienteAuth | null;
 };
 
-export default function App({ ahora }: Props) {
+export default function App({ ahora, clienteAuth }: Props) {
   const [vista, setVista] = useState<Vista>("registro");
   const pestanias = useRef<Record<Vista, HTMLButtonElement | null>>({ registro: null, progreso: null });
 
@@ -44,6 +48,10 @@ export default function App({ ahora }: Props) {
 
   return (
     <main className="min-h-screen bg-slate-900 text-slate-100 flex flex-col items-center justify-center px-4 py-12">
+      {/* El acceso es independiente del Gym Tracker: los registros siguen en localStorage. */}
+      <div className="mb-8 flex w-full justify-center">
+        <AuthPanel cliente={clienteAuth} />
+      </div>
       <h1 className="text-4xl font-bold">Gym Tracker</h1>
       <p className="mt-2 text-lg text-slate-400">Registrá tus entrenamientos</p>
 
