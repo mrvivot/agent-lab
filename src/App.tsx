@@ -23,8 +23,14 @@ export default function App({ ahora }: Props) {
     pestanias.current[v]?.focus();
   };
 
-  // Patrón de pestañas WAI-ARIA: flechas, Inicio y Fin mueven y activan.
-  const onKeyDown = (e: KeyboardEvent<HTMLButtonElement>) => {
+  // Patrón de pestañas WAI-ARIA: flechas, Inicio y Fin mueven y activan;
+  // Enter y Espacio activan la pestaña que tiene el foco.
+  const onKeyDown = (e: KeyboardEvent<HTMLButtonElement>, propia: Vista) => {
+    if (e.key === "Enter" || e.key === " ") {
+      e.preventDefault();
+      activar(propia);
+      return;
+    }
     const i = VISTAS.findIndex((v) => v.id === vista);
     let destino: number | null = null;
     if (e.key === "ArrowRight") destino = (i + 1) % VISTAS.length;
@@ -55,7 +61,7 @@ export default function App({ ahora }: Props) {
             aria-controls={`panel-${v.id}`}
             tabIndex={vista === v.id ? 0 : -1}
             onClick={() => setVista(v.id)}
-            onKeyDown={onKeyDown}
+            onKeyDown={(e) => onKeyDown(e, v.id)}
             className={`rounded px-4 py-1 font-semibold ${
               vista === v.id ? "bg-emerald-600" : "text-slate-300 hover:bg-slate-700"
             }`}
@@ -65,15 +71,19 @@ export default function App({ ahora }: Props) {
         ))}
       </div>
 
+      {/* Los paneles no llevan clases de display: en Tailwind "flex" le gana al
+          atributo hidden y el panel oculto se seguiría viendo. El layout va adentro. */}
       {/* Registro queda montado (oculto) para no perder lo que se está tipeando. */}
       <div
         role="tabpanel"
         id="panel-registro"
         aria-labelledby="pestania-registro"
         hidden={vista !== "registro"}
-        className="flex w-full justify-center"
+        className="w-full"
       >
-        <SeriesForm ahora={ahora} />
+        <div className="flex justify-center">
+          <SeriesForm ahora={ahora} />
+        </div>
       </div>
       {/* Progreso se monta al abrirlo, así lee lo último guardado. */}
       <div
@@ -81,9 +91,9 @@ export default function App({ ahora }: Props) {
         id="panel-progreso"
         aria-labelledby="pestania-progreso"
         hidden={vista !== "progreso"}
-        className="flex w-full justify-center"
+        className="w-full"
       >
-        {vista === "progreso" && <Progreso />}
+        <div className="flex justify-center">{vista === "progreso" && <Progreso />}</div>
       </div>
     </main>
   );

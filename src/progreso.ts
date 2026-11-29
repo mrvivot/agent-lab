@@ -87,7 +87,7 @@ export function progresoPorEjercicio<T extends SerieDeEjercicio>(
       porClave.set(clave, acc);
     }
     // Los registros se guardan en orden de carga: el último pisa el nombre.
-    acc.nombre = r.ejercicio.trim();
+    acc.nombre = r.ejercicio.trim().replace(/\s+/g, " ");
     if (esFechaValida(r.fecha)) {
       const delDia = acc.porFecha.get(r.fecha);
       if (delDia) delDia.push(r);

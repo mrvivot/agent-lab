@@ -54,6 +54,11 @@ describe("normalización y agrupación", () => {
     expect(progreso[0].nombre).toBe("Press Banca");
   });
 
+  test("el nombre que se muestra colapsa los espacios internos", () => {
+    const progreso = progresoPorEjercicio([reg(1, "  Press    Banca\t Plano ", 60, "2026-11-20")]);
+    expect(progreso[0].nombre).toBe("Press Banca Plano");
+  });
+
   test("ordena los ejercicios por su día más reciente y, a igual día, por nombre", () => {
     const progreso = progresoPorEjercicio([
       reg(1, "Remo", 40, "2026-11-20"),

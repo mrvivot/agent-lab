@@ -92,6 +92,39 @@ describe("navegación entre Registro y Progreso", () => {
     render(<App ahora={AHORA} />);
     expect(pestania("Progreso").tagName).toBe("BUTTON");
     expect(pestania("Progreso").getAttribute("type")).toBe("button");
+
+    pestania("Progreso").focus();
+    fireEvent.keyDown(pestania("Progreso"), { key: "Enter" });
+    expect(pestania("Progreso").getAttribute("aria-selected")).toBe("true");
+    expect(screen.getByRole("tabpanel", { name: "Progreso" })).toBeTruthy();
+    expect(document.activeElement).toBe(pestania("Progreso"));
+
+    pestania("Registro").focus();
+    fireEvent.keyDown(pestania("Registro"), { key: " " });
+    expect(pestania("Registro").getAttribute("aria-selected")).toBe("true");
+    expect(screen.getByRole("form", { name: "Registrar serie" })).toBeTruthy();
+    expect(document.activeElement).toBe(pestania("Registro"));
+  });
+
+  // En Tailwind una clase de display (flex, grid, block...) le gana al atributo
+  // hidden, así que un panel oculto con una de esas clases se seguiría viendo.
+  test("los paneles ocultos no tienen clases de display", () => {
+    const DISPLAY =
+      /^(?:[\w-]+:)*!?(?:block|inline|inline-block|flex|inline-flex|grid|inline-grid|table|inline-table|table-[\w-]+|flow-root|contents|list-item)$/;
+    const comprobar = () => {
+      const paneles = Array.from(document.querySelectorAll<HTMLElement>('[role="tabpanel"]'));
+      expect(paneles).toHaveLength(2);
+      const ocultos = paneles.filter((p) => p.hidden);
+      expect(ocultos).toHaveLength(1);
+      for (const panel of ocultos) {
+        const clases = Array.from(panel.classList).filter((c) => DISPLAY.test(c));
+        expect(clases, `#${panel.id} oculto con clases de display`).toEqual([]);
+      }
+    };
+    render(<App ahora={AHORA} />);
+    comprobar();
+    fireEvent.click(pestania("Progreso"));
+    comprobar();
   });
 
   test("lo cargado en Registro aparece en Progreso con la fecha del 'ahora' inyectado", () => {
