@@ -423,6 +423,58 @@ describe("estructura de la fila", () => {
     expect(sigue(duplicar, eliminar)).toBe(true);
   });
 
+  test("Duplicar y Eliminar son botones de ícono: nombre accesible, title, SVG oculto, 40 × 40 px y foco visible", () => {
+    render(<SeriesForm ahora={AHORA} />);
+    completar({ ejercicio: "Sentadilla", series: "3", repeticiones: "10", peso: "50" });
+    agregar();
+    const fila = filas()[0];
+    const duplicar = within(fila).getByRole("button", {
+      name: "Duplicar Sentadilla: 3 series · 10 reps · 50 kg",
+    });
+    const eliminar = within(fila).getByRole("button", {
+      name: "Eliminar Sentadilla: 3 series · 10 reps · 50 kg",
+    });
+
+    // Ya no hay texto visible "Duplicar" / "Eliminar" en la fila.
+    expect(within(fila).queryByText("Duplicar")).toBeNull();
+    expect(within(fila).queryByText("Eliminar")).toBeNull();
+
+    const clases = (el: Element) => Array.from(el.classList);
+    for (const [boton, titulo] of [
+      [duplicar, "Duplicar"],
+      [eliminar, "Eliminar"],
+    ] as const) {
+      expect(boton.getAttribute("title")).toBe(titulo);
+      expect(boton.textContent).toBe("");
+      const svgs = boton.querySelectorAll("svg");
+      expect(svgs).toHaveLength(1);
+      expect(svgs[0].getAttribute("aria-hidden")).toBe("true");
+      // Área táctil de 40 × 40 px (h-10 / w-10 en Tailwind) que no se achica.
+      expect(clases(boton)).toEqual(expect.arrayContaining(["h-10", "w-10", "shrink-0"]));
+      // Foco visible con teclado.
+      expect(clases(boton)).toEqual(
+        expect.arrayContaining(["focus-visible:ring-2", "focus-visible:ring-sky-400"]),
+      );
+    }
+
+    // Mismo estilo y tamaño entre sí: solo cambia el color.
+    const sinColor = (el: Element) => clases(el).filter((c) => !/^text-/.test(c)).sort();
+    expect(sinColor(duplicar)).toEqual(sinColor(eliminar));
+    const [svgDuplicar, svgEliminar] = [duplicar, eliminar].map((b) => b.querySelector("svg")!);
+    for (const attr of ["viewBox", "width", "height", "stroke", "stroke-width", "fill"]) {
+      expect(svgDuplicar.getAttribute(attr)).toBe(svgEliminar.getAttribute(attr));
+    }
+    expect(svgDuplicar.getAttribute("width")).toBe("20");
+    // Duplicar: dos rectángulos superpuestos; Eliminar: un ícono distinto.
+    expect(svgDuplicar.innerHTML).not.toBe(svgEliminar.innerHTML);
+
+    // Los botones siguen funcionando con su nombre accesible.
+    fireEvent.click(duplicar);
+    expect(filas()).toHaveLength(2);
+    fireEvent.click(within(filas()[1]).getByRole("button", { name: /^eliminar sentadilla/i }));
+    expect(filas()).toHaveLength(1);
+  });
+
   test("cada fila tiene «Volumen:» solo para lectores de pantalla, antes del valor", () => {
     render(<SeriesForm ahora={AHORA} />);
     cargarDos();
@@ -596,8 +648,19 @@ describe("historial por día", () => {
     test("cada serie tiene un botón Duplicar con aria-label que incluye el ejercicio", () => {
       sembrar([reg(1, "Sentadilla", 100, "2026-11-28"), reg(2, "Remo", 40)]);
       render(<SeriesForm ahora={AHORA} />);
-      expect(botonDuplicar(/duplicar sentadilla/i).textContent).toBe("Duplicar");
-      expect(botonDuplicar(/duplicar remo/i).textContent).toBe("Duplicar");
+      // Nombre accesible completo y exacto (sale del aria-label, no del ícono).
+      const sentadilla = within(lista()).getByRole("button", {
+        name: "Duplicar Sentadilla: 1 series · 10 reps · 100 kg",
+      });
+      const remo = within(lista()).getByRole("button", {
+        name: "Duplicar Remo: 1 series · 10 reps · 40 kg",
+      });
+      for (const boton of [sentadilla, remo]) {
+        expect(boton.getAttribute("title")).toBe("Duplicar");
+        // Solo ícono: sin texto visible.
+        expect(boton.textContent).toBe("");
+        expect(boton.querySelector("svg")?.getAttribute("aria-hidden")).toBe("true");
+      }
     });
 
     test("duplicar una serie de otro día la agrega bajo 'Hoy' con los mismos datos y la guarda", () => {

@@ -1,4 +1,4 @@
-import { FormEvent, Fragment, useState } from "react";
+import { FormEvent, Fragment, ReactNode, useState } from "react";
 import { agruparPorDia, fechaLocal, registrosDeHoy } from "./fechas";
 import { cargarRegistros, guardarRegistros } from "./registrosPersistencia";
 import { formatearSerie, mejorSerie } from "./mejorSerie";
@@ -40,10 +40,53 @@ function datosSerie(r: Pick<Registro, "series" | "repeticiones" | "peso">): stri
 }
 
 // Anchos compartidos por los títulos de columna y las filas, para que queden alineados.
-// En celular (~375 px) los botones se apilan para dejarle lugar al nombre del ejercicio.
+// Acciones: dos botones de 40 px + 4 px de separación = 84 px, igual en celular (~375 px).
 const COL_EJERCICIO = "min-w-0 flex-1";
 const COL_VOLUMEN = "w-24 shrink-0 whitespace-nowrap";
-const COL_ACCIONES = "w-20 shrink-0 sm:w-40";
+const COL_ACCIONES = "w-[84px] shrink-0";
+
+// Botón de ícono: 40 × 40 px de área táctil y foco visible al navegar con teclado.
+const BOTON_ICONO =
+  "inline-flex h-10 w-10 shrink-0 items-center justify-center rounded hover:bg-slate-700 " +
+  "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400";
+
+/** Base común de los íconos: mismo tamaño y trazo. Es decorativo; el nombre lo da el botón. */
+function Icono({ children }: { children: ReactNode }) {
+  return (
+    <svg
+      aria-hidden="true"
+      focusable="false"
+      viewBox="0 0 24 24"
+      width="20"
+      height="20"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={2}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    >
+      {children}
+    </svg>
+  );
+}
+
+/** Copiar: dos rectángulos superpuestos. */
+const IconoDuplicar = () => (
+  <Icono>
+    <rect x="9" y="9" width="11" height="11" rx="2" />
+    <path d="M15 9V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v7a2 2 0 0 0 2 2h3" />
+  </Icono>
+);
+
+/** Tacho de basura: tapa, manija, cuerpo y dos ranuras. */
+const IconoEliminar = () => (
+  <Icono>
+    <path d="M4 7h16" />
+    <path d="M9 7V4h6v3" />
+    <path d="M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12" />
+    <path d="M10 11v6M14 11v6" />
+  </Icono>
+);
 
 type Props = {
   /** Devuelve el momento actual. Se inyecta para que los tests no dependan del día. */
@@ -247,22 +290,24 @@ export default function SeriesForm({ ahora = ahoraReal }: Props) {
                   <span className="sr-only">Volumen: </span>
                   <span>{formatearVolumen(volumenTotal([r]))}</span>
                 </p>
-                <div className={`${COL_ACCIONES} flex flex-col gap-1 sm:flex-row sm:justify-end`}>
+                <div className={`${COL_ACCIONES} flex justify-end gap-1`}>
                   <button
                     type="button"
                     onClick={() => duplicar(r)}
                     aria-label={`Duplicar ${r.ejercicio}: ${datosSerie(r)}`}
-                    className="rounded px-2 py-1 text-sm text-emerald-300 hover:bg-slate-700"
+                    title="Duplicar"
+                    className={`${BOTON_ICONO} text-emerald-300`}
                   >
-                    Duplicar
+                    <IconoDuplicar />
                   </button>
                   <button
                     type="button"
                     onClick={() => eliminar(r.id)}
                     aria-label={`Eliminar ${r.ejercicio}: ${datosSerie(r)}`}
-                    className="rounded px-2 py-1 text-sm text-red-300 hover:bg-slate-700"
+                    title="Eliminar"
+                    className={`${BOTON_ICONO} text-red-300`}
                   >
-                    Eliminar
+                    <IconoEliminar />
                   </button>
                 </div>
               </li>
