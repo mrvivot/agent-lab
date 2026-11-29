@@ -37,6 +37,7 @@ function esperarEstadoVacio() {
   expect(mensajeVacio()).not.toBeNull();
   expect(mensajeVacio()?.textContent?.trim()).toBe("Todavía no cargaste ninguna serie. ¡Agregá la primera!");
   expect(within(lista()).queryAllByRole("listitem")).toHaveLength(0);
+  expect(screen.queryByTestId("encabezados-registros")).toBeNull();
   expect(screen.queryByLabelText("Volumen total")).toBeNull();
   expect(screen.queryByLabelText("Mejor serie")).toBeNull();
 }
@@ -364,6 +365,111 @@ describe("volumen por serie", () => {
   });
 });
 
+describe("estructura de la fila", () => {
+  // Sábado 28/11/2026 a las 22:15, hora local.
+  const AHORA = () => new Date(2026, 10, 28, 22, 15);
+
+  const filas = () => within(lista()).getAllByRole("listitem");
+  const lineas = (fila: HTMLElement) => Array.from(fila.querySelectorAll("p"));
+  const encabezados = () => screen.getByTestId("encabezados-registros");
+  /** Clases de layout (ancho/flex) de un elemento, para comparar columnas. */
+  const layout = (el: Element) =>
+    Array.from(el.classList).filter((c) => /^(sm:)?(w-|min-w-|flex-1$|shrink)/.test(c)).sort();
+  const GUIONES = /[-‐‑‒–—―×]/;
+
+  test("la segunda línea muestra los datos separados por « · », sin guiones ni rayas", () => {
+    render(<SeriesForm ahora={AHORA} />);
+    completar({ ejercicio: "Sentadilla", series: "3", repeticiones: "10", peso: "50" });
+    agregar();
+    completar({ ejercicio: "Press banca", series: "4", repeticiones: "8", peso: "82.5" });
+    agregar();
+    const [sentadilla, press] = filas();
+
+    expect(lineas(sentadilla)[1].textContent).toBe("3 series · 10 reps · 50 kg");
+    expect(lineas(press)[1].textContent).toBe("4 series · 8 reps · 82.5 kg");
+    for (const fila of [sentadilla, press]) {
+      expect(lineas(fila)[1].textContent).not.toMatch(GUIONES);
+      expect(fila.textContent).not.toMatch(GUIONES);
+    }
+  });
+
+  test("la primera línea es solo el nombre, en font-semibold; la segunda, peso normal y color más suave", () => {
+    render(<SeriesForm ahora={AHORA} />);
+    completar({ ejercicio: "Sentadilla", series: "3", repeticiones: "10", peso: "50" });
+    agregar();
+    const [nombre, datos] = lineas(filas()[0]);
+
+    expect(nombre.textContent).toBe("Sentadilla");
+    expect(Array.from(nombre.classList)).toContain("font-semibold");
+    expect(Array.from(datos.classList)).not.toContain("font-semibold");
+    expect(Array.from(datos.classList)).toContain("text-slate-400");
+    expect(Array.from(nombre.classList)).not.toContain("text-slate-400");
+  });
+
+  test("orden de la fila: nombre y datos, volumen, Duplicar y Eliminar", () => {
+    render(<SeriesForm ahora={AHORA} />);
+    completar({ ejercicio: "Sentadilla", series: "3", repeticiones: "10", peso: "50" });
+    agregar();
+    const fila = filas()[0];
+    const [, datos] = lineas(fila);
+    const valor = within(fila).getByText("1.500 kg");
+    const duplicar = within(fila).getByRole("button", { name: /duplicar sentadilla/i });
+    const eliminar = within(fila).getByRole("button", { name: /eliminar sentadilla/i });
+
+    const sigue = (a: Node, b: Node) =>
+      Boolean(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING);
+    expect(sigue(datos, valor)).toBe(true);
+    expect(sigue(valor, duplicar)).toBe(true);
+    expect(sigue(duplicar, eliminar)).toBe(true);
+  });
+
+  test("cada fila tiene «Volumen:» solo para lectores de pantalla, antes del valor", () => {
+    render(<SeriesForm ahora={AHORA} />);
+    cargarDos();
+    for (const [fila, valor] of [
+      [filas()[0], "1.500 kg"],
+      [filas()[1], "600 kg"],
+    ] as const) {
+      const etiqueta = within(fila).getByText("Volumen:");
+      expect(Array.from(etiqueta.classList)).toContain("sr-only");
+      expect(etiqueta.nextElementSibling?.textContent).toBe(valor);
+      expect(etiqueta.parentElement?.textContent).toBe(`Volumen: ${valor}`);
+    }
+  });
+
+  test("los títulos «Ejercicio» y «Volumen» aparecen una sola vez, arriba de la lista y alineados con las columnas", () => {
+    localStorage.setItem(
+      CLAVE_REGISTROS,
+      JSON.stringify([
+        { id: 1, ejercicio: "Peso muerto", series: 2, repeticiones: 5, peso: 200, fecha: "2026-11-27" },
+        { id: 2, ejercicio: "Remo", series: 3, repeticiones: 12, peso: 40, fecha: "2026-11-28" },
+      ]),
+    );
+    render(<SeriesForm ahora={AHORA} />);
+
+    expect(screen.getAllByTestId("encabezados-registros")).toHaveLength(1);
+    const columnas = Array.from(encabezados().children);
+    expect(columnas.map((c) => c.textContent)).toEqual(["Ejercicio", "Volumen", ""]);
+    // Solo visuales: los lectores de pantalla usan el texto de cada fila.
+    expect(encabezados().getAttribute("aria-hidden")).toBe("true");
+    expect(
+      encabezados().compareDocumentPosition(lista()) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    // Los encabezados de día siguen dentro de la lista, como antes.
+    expect(within(lista()).getAllByRole("heading").map((h) => h.textContent)).toEqual(["Hoy", "Ayer"]);
+
+    for (const fila of filas()) {
+      const [nombre] = lineas(fila);
+      const volumenFila = within(fila).getByText("Volumen:").parentElement!;
+      const botones = within(fila).getByRole("button", { name: /^duplicar/i }).parentElement!;
+      expect(layout(nombre.parentElement!)).toEqual(layout(columnas[0]));
+      expect(layout(volumenFila)).toEqual(layout(columnas[1]));
+      expect(layout(botones)).toEqual(layout(columnas[2]));
+      expect(layout(columnas[1]).length).toBeGreaterThan(0);
+    }
+  });
+});
+
 describe("historial por día", () => {
   // Sábado 28/11/2026 a las 22:15, hora local.
   const AHORA = () => new Date(2026, 10, 28, 22, 15);
@@ -392,7 +498,8 @@ describe("historial por día", () => {
         actual = h.textContent ?? "";
         grupos[actual] = [];
       } else {
-        grupos[actual].push(li.querySelector("span")?.textContent?.split(" — ")[0] ?? "");
+        // La primera línea de cada fila es solo el nombre del ejercicio.
+        grupos[actual].push(li.querySelector("p")?.textContent ?? "");
       }
     }
     return grupos;

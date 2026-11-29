@@ -34,6 +34,17 @@ function parseNumero(valor: string, entero: boolean, minimo: number): number | n
   return n;
 }
 
+/** Segunda línea de cada fila: "3 series · 10 reps · 50 kg". */
+function datosSerie(r: Pick<Registro, "series" | "repeticiones" | "peso">): string {
+  return `${r.series} series · ${r.repeticiones} reps · ${r.peso} kg`;
+}
+
+// Anchos compartidos por los títulos de columna y las filas, para que queden alineados.
+// En celular (~375 px) los botones se apilan para dejarle lugar al nombre del ejercicio.
+const COL_EJERCICIO = "min-w-0 flex-1";
+const COL_VOLUMEN = "w-24 shrink-0 whitespace-nowrap";
+const COL_ACCIONES = "w-20 shrink-0 sm:w-40";
+
 type Props = {
   /** Devuelve el momento actual. Se inyecta para que los tests no dependan del día. */
   ahora?: () => Date;
@@ -203,7 +214,19 @@ export default function SeriesForm({ ahora = ahoraReal }: Props) {
         </button>
       </form>
 
-      <ul aria-label="Registros" className="mt-6 flex flex-col gap-2">
+      {grupos.length > 0 && (
+        // Títulos de columna solo visuales: cada fila trae su propio texto para lectores de pantalla.
+        <div
+          aria-hidden="true"
+          data-testid="encabezados-registros"
+          className="mt-6 flex items-end gap-2 px-3 text-xs font-medium text-slate-500"
+        >
+          <span className={COL_EJERCICIO}>Ejercicio</span>
+          <span className={`${COL_VOLUMEN} text-right`}>Volumen</span>
+          <span className={COL_ACCIONES} />
+        </div>
+      )}
+      <ul aria-label="Registros" className="mt-2 flex flex-col gap-2">
         {grupos.map((grupo) => (
           <Fragment key={grupo.fecha ?? "sin-fecha"}>
             <li role="presentation" className="mt-2 first:mt-0">
@@ -214,19 +237,21 @@ export default function SeriesForm({ ahora = ahoraReal }: Props) {
             {grupo.registros.map((r) => (
               <li
                 key={r.id}
-                className="flex items-center justify-between gap-2 rounded bg-slate-800 px-3 py-2"
+                className="flex items-center gap-2 rounded bg-slate-800 px-3 py-2"
               >
-                <span className="flex-1">
-                  {r.ejercicio} — {r.series} series × {r.repeticiones} reps — {r.peso} kg
-                </span>
-                <span className="whitespace-nowrap text-slate-300 tabular-nums">
-                  {formatearVolumen(volumenTotal([r]))}
-                </span>
-                <span className="flex gap-1">
+                <div className={COL_EJERCICIO}>
+                  <p className="break-words font-semibold text-slate-100">{r.ejercicio}</p>
+                  <p className="break-words text-sm text-slate-400">{datosSerie(r)}</p>
+                </div>
+                <p className={`${COL_VOLUMEN} text-right text-slate-300 tabular-nums`}>
+                  <span className="sr-only">Volumen: </span>
+                  <span>{formatearVolumen(volumenTotal([r]))}</span>
+                </p>
+                <div className={`${COL_ACCIONES} flex flex-col gap-1 sm:flex-row sm:justify-end`}>
                   <button
                     type="button"
                     onClick={() => duplicar(r)}
-                    aria-label={`Duplicar ${r.ejercicio}: ${r.series} series × ${r.repeticiones} reps — ${r.peso} kg`}
+                    aria-label={`Duplicar ${r.ejercicio}: ${datosSerie(r)}`}
                     className="rounded px-2 py-1 text-sm text-emerald-300 hover:bg-slate-700"
                   >
                     Duplicar
@@ -234,12 +259,12 @@ export default function SeriesForm({ ahora = ahoraReal }: Props) {
                   <button
                     type="button"
                     onClick={() => eliminar(r.id)}
-                    aria-label={`Eliminar ${r.ejercicio}: ${r.series} series × ${r.repeticiones} reps — ${r.peso} kg`}
+                    aria-label={`Eliminar ${r.ejercicio}: ${datosSerie(r)}`}
                     className="rounded px-2 py-1 text-sm text-red-300 hover:bg-slate-700"
                   >
                     Eliminar
                   </button>
-                </span>
+                </div>
               </li>
             ))}
           </Fragment>
