@@ -303,6 +303,67 @@ test("la mejor serie se actualiza al agregar y al eliminar", () => {
   esperarEstadoVacio();
 });
 
+describe("volumen por serie", () => {
+  // Sábado 28/11/2026 a las 22:15, hora local.
+  const AHORA = () => new Date(2026, 10, 28, 22, 15);
+
+  const filas = () => within(lista()).getAllByRole("listitem");
+
+  test("cada fila muestra su propio volumen con formato es-AR (3 × 10 × 50 kg = 1.500 kg)", () => {
+    render(<SeriesForm ahora={AHORA} />);
+    completar({ ejercicio: "Sentadilla", series: "3", repeticiones: "10", peso: "50" });
+    agregar();
+    expect(within(filas()[0]).getByText("1.500 kg")).toBeTruthy();
+  });
+
+  test("con dos series cada fila muestra el suyo y el total sigue igual", () => {
+    render(<SeriesForm ahora={AHORA} />);
+    cargarDos();
+    const [sentadilla, press] = filas();
+    expect(within(sentadilla).getByText("1.500 kg")).toBeTruthy();
+    expect(within(press).getByText("600 kg")).toBeTruthy();
+    expect(within(press).queryByText("1.500 kg")).toBeNull();
+    expect(volumen().textContent).toBe("Volumen total: 2.100 kg");
+  });
+
+  test("usa coma decimal y punto de miles (3 × 10 × 82,5 kg = 2.475 kg; 1 × 1 × 2,5 kg = 2,5 kg)", () => {
+    render(<SeriesForm ahora={AHORA} />);
+    completar({ ejercicio: "Sentadilla", series: "3", repeticiones: "10", peso: "82.5" });
+    agregar();
+    completar({ ejercicio: "Curl", series: "1", repeticiones: "1", peso: "2.5" });
+    agregar();
+    const [sentadilla, curl] = filas();
+    expect(within(sentadilla).getByText("2.475 kg")).toBeTruthy();
+    expect(within(curl).getByText("2,5 kg")).toBeTruthy();
+  });
+
+  test("con peso 0 o 0 series la fila muestra 0 kg", () => {
+    render(<SeriesForm ahora={AHORA} />);
+    completar({ ejercicio: "Dominadas", series: "3", repeticiones: "10", peso: "0" });
+    agregar();
+    completar({ ejercicio: "Remo", series: "0", repeticiones: "10", peso: "40" });
+    agregar();
+    const [dominadas, remo] = filas();
+    expect(within(dominadas).getByText("0 kg")).toBeTruthy();
+    expect(within(remo).getByText("0 kg")).toBeTruthy();
+  });
+
+  test("las series de otros días también muestran su volumen, sin sumar al total de hoy", () => {
+    localStorage.setItem(
+      CLAVE_REGISTROS,
+      JSON.stringify([
+        { id: 1, ejercicio: "Peso muerto", series: 2, repeticiones: 5, peso: 200, fecha: "2026-11-27" },
+        { id: 2, ejercicio: "Remo", series: 3, repeticiones: 12, peso: 40, fecha: "2026-11-28" },
+      ]),
+    );
+    render(<SeriesForm ahora={AHORA} />);
+    const [remo, pesoMuerto] = filas();
+    expect(within(remo).getByText("1.440 kg")).toBeTruthy();
+    expect(within(pesoMuerto).getByText("2.000 kg")).toBeTruthy();
+    expect(volumen().textContent).toBe("Volumen total: 1.440 kg");
+  });
+});
+
 describe("historial por día", () => {
   // Sábado 28/11/2026 a las 22:15, hora local.
   const AHORA = () => new Date(2026, 10, 28, 22, 15);

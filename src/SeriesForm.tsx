@@ -203,8 +203,11 @@ export default function SeriesForm({ ahora = ahoraReal }: Props) {
                 key={r.id}
                 className="flex items-center justify-between gap-2 rounded bg-slate-800 px-3 py-2"
               >
-                <span>
+                <span className="flex-1">
                   {r.ejercicio} — {r.series} series × {r.repeticiones} reps — {r.peso} kg
+                </span>
+                <span className="whitespace-nowrap text-slate-300 tabular-nums">
+                  {formatearVolumen(volumenTotal([r]))}
                 </span>
                 <button
                   type="button"
