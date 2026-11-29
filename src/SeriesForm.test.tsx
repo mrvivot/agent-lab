@@ -7,6 +7,9 @@ import { CLAVE_REGISTROS } from "./registrosPersistencia";
 beforeEach(() => localStorage.clear());
 afterEach(cleanup);
 
+// Sábado 28/11/2026 a las 22:15, hora local. Ningún test depende del reloj real.
+const AHORA = () => new Date(2026, 10, 28, 22, 15);
+
 function completar(valores: {
   ejercicio?: string;
   series?: string;
@@ -39,7 +42,7 @@ function esperarEstadoVacio() {
 }
 
 test("agrega un registro válido a la lista con todos sus datos", () => {
-  render(<SeriesForm />);
+  render(<SeriesForm ahora={AHORA} />);
   completar({ ejercicio: "Sentadilla", series: "4", repeticiones: "8", peso: "82.5" });
   agregar();
 
@@ -53,14 +56,14 @@ test("agrega un registro válido a la lista con todos sus datos", () => {
 });
 
 test("acepta 0 como valor válido", () => {
-  render(<SeriesForm />);
+  render(<SeriesForm ahora={AHORA} />);
   completar({ ejercicio: "Dominadas", series: "3", repeticiones: "10", peso: "0" });
   agregar();
   expect(within(lista()).getAllByRole("listitem")).toHaveLength(1);
 });
 
 test("muestra error y no agrega si el ejercicio está vacío", () => {
-  render(<SeriesForm />);
+  render(<SeriesForm ahora={AHORA} />);
   completar({ ejercicio: "   ", series: "3", repeticiones: "10", peso: "50" });
   agregar();
   expect(screen.getByRole("alert").textContent).toMatch(/ejercicio/i);
@@ -75,7 +78,7 @@ test.each([
   ["peso negativo", { series: "3", repeticiones: "10", peso: "-5" }],
   ["peso vacío", { series: "3", repeticiones: "10", peso: "" }],
 ])("muestra error y no agrega con %s", (_, valores) => {
-  render(<SeriesForm />);
+  render(<SeriesForm ahora={AHORA} />);
   completar({ ejercicio: "Press banca", ...valores });
   agregar();
   expect(screen.getByRole("alert")).toBeTruthy();
@@ -83,7 +86,7 @@ test.each([
 });
 
 test("limpia el formulario después de agregar", () => {
-  render(<SeriesForm />);
+  render(<SeriesForm ahora={AHORA} />);
   completar({ ejercicio: "Peso muerto", series: "5", repeticiones: "5", peso: "100" });
   agregar();
 
@@ -93,7 +96,7 @@ test("limpia el formulario después de agregar", () => {
 });
 
 test("el error desaparece tras un alta correcta", () => {
-  render(<SeriesForm />);
+  render(<SeriesForm ahora={AHORA} />);
   agregar();
   expect(screen.getByRole("alert")).toBeTruthy();
   completar({ ejercicio: "Remo", series: "3", repeticiones: "12", peso: "40" });
@@ -105,14 +108,14 @@ test("el error desaparece tras un alta correcta", () => {
 const volumen = () => screen.getByLabelText("Volumen total");
 
 test("muestra el volumen total debajo de la lista (3 × 10 × 50 kg = 1.500 kg)", () => {
-  render(<SeriesForm />);
+  render(<SeriesForm ahora={AHORA} />);
   completar({ ejercicio: "Sentadilla", series: "3", repeticiones: "10", peso: "50" });
   agregar();
   expect(volumen().textContent).toContain("1.500 kg");
 });
 
 test("el volumen total se actualiza al agregar una serie", () => {
-  render(<SeriesForm />);
+  render(<SeriesForm ahora={AHORA} />);
   completar({ ejercicio: "Sentadilla", series: "3", repeticiones: "10", peso: "50" });
   agregar();
   completar({ ejercicio: "Press banca", series: "2", repeticiones: "5", peso: "60" });
@@ -121,12 +124,12 @@ test("el volumen total se actualiza al agregar una serie", () => {
 });
 
 test("sin series muestra el mensaje de estado vacío, sin registros ni volumen", () => {
-  render(<SeriesForm />);
+  render(<SeriesForm ahora={AHORA} />);
   esperarEstadoVacio();
 });
 
 test("al agregar la primera serie desaparece el mensaje y aparecen lista y volumen", () => {
-  render(<SeriesForm />);
+  render(<SeriesForm ahora={AHORA} />);
   esperarEstadoVacio();
   completar({ ejercicio: "Sentadilla", series: "3", repeticiones: "10", peso: "50" });
   agregar();
@@ -136,11 +139,11 @@ test("al agregar la primera serie desaparece el mensaje y aparecen lista y volum
 });
 
 test("con series guardadas no muestra el mensaje de estado vacío", () => {
-  render(<SeriesForm />);
+  render(<SeriesForm ahora={AHORA} />);
   completar({ ejercicio: "Remo", series: "3", repeticiones: "12", peso: "40" });
   agregar();
   cleanup();
-  render(<SeriesForm />);
+  render(<SeriesForm ahora={AHORA} />);
   expect(mensajeVacio()).toBeNull();
   expect(within(lista()).getAllByRole("listitem")).toHaveLength(1);
   expect(volumen()).toBeTruthy();
@@ -154,7 +157,7 @@ function errorDelCampo(label: string): string | null {
 }
 
 test("con repeticiones en 0 no guarda y muestra el error junto al campo", () => {
-  render(<SeriesForm />);
+  render(<SeriesForm ahora={AHORA} />);
   completar({ ejercicio: "Sentadilla", series: "3", repeticiones: "0", peso: "50" });
   agregar();
   expect(errorDelCampo("Repeticiones")).toMatch(/repeticiones.*≥ 1/i);
@@ -165,7 +168,7 @@ test("con repeticiones en 0 no guarda y muestra el error junto al campo", () => 
 });
 
 test("con peso negativo no guarda y muestra el error junto al campo", () => {
-  render(<SeriesForm />);
+  render(<SeriesForm ahora={AHORA} />);
   completar({ ejercicio: "Sentadilla", series: "3", repeticiones: "10", peso: "-5" });
   agregar();
   expect(errorDelCampo("Peso (kg)")).toMatch(/peso.*≥ 0/i);
@@ -175,7 +178,7 @@ test("con peso negativo no guarda y muestra el error junto al campo", () => {
 });
 
 test("muestra un error por cada campo inválido a la vez", () => {
-  render(<SeriesForm />);
+  render(<SeriesForm ahora={AHORA} />);
   completar({ ejercicio: "Sentadilla", series: "3", repeticiones: "0", peso: "-1" });
   agregar();
   expect(errorDelCampo("Repeticiones")).not.toBeNull();
@@ -185,7 +188,7 @@ test("muestra un error por cada campo inválido a la vez", () => {
 });
 
 test("con 1 repetición y peso 0 se guarda como antes", () => {
-  render(<SeriesForm />);
+  render(<SeriesForm ahora={AHORA} />);
   completar({ ejercicio: "Dominadas", series: "1", repeticiones: "1", peso: "0" });
   agregar();
   expect(within(lista()).getAllByRole("listitem")).toHaveLength(1);
@@ -195,7 +198,7 @@ test("con 1 repetición y peso 0 se guarda como antes", () => {
 });
 
 test("los errores por campo desaparecen tras un alta correcta", () => {
-  render(<SeriesForm />);
+  render(<SeriesForm ahora={AHORA} />);
   completar({ ejercicio: "Remo", series: "3", repeticiones: "0", peso: "40" });
   agregar();
   expect(errorDelCampo("Repeticiones")).not.toBeNull();
@@ -217,14 +220,14 @@ function cargarDos() {
 }
 
 test("cada serie tiene un botón de eliminar con nombre accesible que la identifica", () => {
-  render(<SeriesForm />);
+  render(<SeriesForm ahora={AHORA} />);
   cargarDos();
   expect(botonEliminar(/eliminar sentadilla/i)).toBeTruthy();
   expect(botonEliminar(/eliminar press banca/i)).toBeTruthy();
 });
 
 test("con 2 series, eliminar una deja 1 y recalcula el volumen", () => {
-  render(<SeriesForm />);
+  render(<SeriesForm ahora={AHORA} />);
   cargarDos();
   expect(volumen().textContent).toContain("2.100 kg");
   fireEvent.click(botonEliminar(/eliminar sentadilla/i));
@@ -235,7 +238,7 @@ test("con 2 series, eliminar una deja 1 y recalcula el volumen", () => {
 });
 
 test("eliminar la última serie muestra el estado vacío", () => {
-  render(<SeriesForm />);
+  render(<SeriesForm ahora={AHORA} />);
   completar({ ejercicio: "Remo", series: "3", repeticiones: "12", peso: "40" });
   agregar();
   fireEvent.click(botonEliminar(/eliminar remo/i));
@@ -243,11 +246,11 @@ test("eliminar la última serie muestra el estado vacío", () => {
 });
 
 test("después de recargar, la serie eliminada no aparece", () => {
-  render(<SeriesForm />);
+  render(<SeriesForm ahora={AHORA} />);
   cargarDos();
   fireEvent.click(botonEliminar(/eliminar sentadilla/i));
   cleanup();
-  render(<SeriesForm />);
+  render(<SeriesForm ahora={AHORA} />);
   const items = within(lista()).getAllByRole("listitem");
   expect(items).toHaveLength(1);
   expect(items[0].textContent).toContain("Press banca");
@@ -255,12 +258,12 @@ test("después de recargar, la serie eliminada no aparece", () => {
 });
 
 test("eliminar todas y recargar mantiene el estado vacío", () => {
-  render(<SeriesForm />);
+  render(<SeriesForm ahora={AHORA} />);
   completar({ ejercicio: "Remo", series: "3", repeticiones: "12", peso: "40" });
   agregar();
   fireEvent.click(botonEliminar(/eliminar remo/i));
   cleanup();
-  render(<SeriesForm />);
+  render(<SeriesForm ahora={AHORA} />);
   esperarEstadoVacio();
 });
 
@@ -272,7 +275,7 @@ function cargar(ejercicio: string, repeticiones: string, peso: string) {
 }
 
 test("con 50 kg × 10 y 60 kg × 5 muestra «Mejor serie: 60 kg × 5» debajo del volumen", () => {
-  render(<SeriesForm />);
+  render(<SeriesForm ahora={AHORA} />);
   cargar("Sentadilla", "10", "50");
   cargar("Sentadilla", "5", "60");
   expect(mejor().textContent).toBe("Mejor serie: 60 kg × 5");
@@ -282,14 +285,14 @@ test("con 50 kg × 10 y 60 kg × 5 muestra «Mejor serie: 60 kg × 5» debajo de
 });
 
 test("con empate de peso muestra la de más repeticiones (60 kg × 8)", () => {
-  render(<SeriesForm />);
+  render(<SeriesForm ahora={AHORA} />);
   cargar("Press banca", "5", "60");
   cargar("Press banca", "8", "60");
   expect(mejor().textContent).toBe("Mejor serie: 60 kg × 8");
 });
 
 test("la mejor serie se actualiza al agregar y al eliminar", () => {
-  render(<SeriesForm />);
+  render(<SeriesForm ahora={AHORA} />);
   cargar("Sentadilla", "10", "50");
   expect(mejor().textContent).toBe("Mejor serie: 50 kg × 10");
   cargar("Peso muerto", "5", "60");
