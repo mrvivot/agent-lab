@@ -71,16 +71,29 @@ export default function SeriesForm({ ahora = ahoraReal }: Props) {
       return;
     }
 
+    agregarRegistro({ ejercicio, series, repeticiones, peso });
+    setCampos(camposVacios);
+    setErrores({});
+  };
+
+  /** Agrega una serie nueva con la fecha de hoy y la guarda. */
+  const agregarRegistro = (datos: Omit<Registro, "id" | "fecha">) => {
     const nuevos = [
       ...registros,
-      { id: siguienteId, ejercicio, series, repeticiones, peso, fecha: fechaLocal(ahora()) },
+      { ...datos, id: siguienteId, fecha: fechaLocal(ahora()) },
     ];
     setRegistros(nuevos);
     guardarRegistros(nuevos);
     setSiguienteId((id) => id + 1);
-    setCampos(camposVacios);
-    setErrores({});
   };
+
+  const duplicar = (r: Registro) =>
+    agregarRegistro({
+      ejercicio: r.ejercicio,
+      series: r.series,
+      repeticiones: r.repeticiones,
+      peso: r.peso,
+    });
 
   const eliminar = (id: number) => {
     const nuevos = registros.filter((r) => r.id !== id);
@@ -209,14 +222,24 @@ export default function SeriesForm({ ahora = ahoraReal }: Props) {
                 <span className="whitespace-nowrap text-slate-300 tabular-nums">
                   {formatearVolumen(volumenTotal([r]))}
                 </span>
-                <button
-                  type="button"
-                  onClick={() => eliminar(r.id)}
-                  aria-label={`Eliminar ${r.ejercicio}: ${r.series} series × ${r.repeticiones} reps — ${r.peso} kg`}
-                  className="rounded px-2 py-1 text-sm text-red-300 hover:bg-slate-700"
-                >
-                  Eliminar
-                </button>
+                <span className="flex gap-1">
+                  <button
+                    type="button"
+                    onClick={() => duplicar(r)}
+                    aria-label={`Duplicar ${r.ejercicio}: ${r.series} series × ${r.repeticiones} reps — ${r.peso} kg`}
+                    className="rounded px-2 py-1 text-sm text-emerald-300 hover:bg-slate-700"
+                  >
+                    Duplicar
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => eliminar(r.id)}
+                    aria-label={`Eliminar ${r.ejercicio}: ${r.series} series × ${r.repeticiones} reps — ${r.peso} kg`}
+                    className="rounded px-2 py-1 text-sm text-red-300 hover:bg-slate-700"
+                  >
+                    Eliminar
+                  </button>
+                </span>
               </li>
             ))}
           </Fragment>

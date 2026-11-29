@@ -479,4 +479,68 @@ describe("historial por día", () => {
     expect(restantes).toHaveLength(3);
     if (grupo !== "Hoy") expect(titulos()).not.toContain(grupo);
   });
+
+  describe("duplicar", () => {
+    const botonDuplicar = (nombre: RegExp) =>
+      within(lista()).getByRole("button", { name: nombre });
+    const guardados = () =>
+      JSON.parse(localStorage.getItem(CLAVE_REGISTROS) ?? "[]") as Registro[];
+
+    test("cada serie tiene un botón Duplicar con aria-label que incluye el ejercicio", () => {
+      sembrar([reg(1, "Sentadilla", 100, "2026-11-28"), reg(2, "Remo", 40)]);
+      render(<SeriesForm ahora={AHORA} />);
+      expect(botonDuplicar(/duplicar sentadilla/i).textContent).toBe("Duplicar");
+      expect(botonDuplicar(/duplicar remo/i).textContent).toBe("Duplicar");
+    });
+
+    test("duplicar una serie de otro día la agrega bajo 'Hoy' con los mismos datos y la guarda", () => {
+      sembrar([{ id: 7, ejercicio: "Peso muerto", series: 3, repeticiones: 5, peso: 120, fecha: "2026-11-25" }]);
+      render(<SeriesForm ahora={AHORA} />);
+      fireEvent.click(botonDuplicar(/duplicar peso muerto/i));
+
+      expect(titulos()).toEqual(["Hoy", "25/11"]);
+      expect(gruposMostrados()).toEqual({ Hoy: ["Peso muerto"], "25/11": ["Peso muerto"] });
+      expect(guardados()).toEqual([
+        { id: 7, ejercicio: "Peso muerto", series: 3, repeticiones: 5, peso: 120, fecha: "2026-11-25" },
+        { id: 8, ejercicio: "Peso muerto", series: 3, repeticiones: 5, peso: 120, fecha: "2026-11-28" },
+      ]);
+    });
+
+    test("duplicar una serie sin fecha la agrega bajo 'Hoy'", () => {
+      sembrar([reg(1, "Viejo", 10)]);
+      render(<SeriesForm ahora={AHORA} />);
+      fireEvent.click(botonDuplicar(/duplicar viejo/i));
+      expect(gruposMostrados()).toEqual({ Hoy: ["Viejo"], "Sin fecha": ["Viejo"] });
+      expect(guardados()[1].fecha).toBe("2026-11-28");
+    });
+
+    test("volumen y mejor serie se actualizan al duplicar", () => {
+      sembrar([reg(1, "Sentadilla", 50, "2026-11-28"), reg(2, "Press banca", 80, "2026-11-27")]);
+      render(<SeriesForm ahora={AHORA} />);
+      expect(volumen().textContent).toContain("500 kg");
+      expect(mejor().textContent).toBe("Mejor serie: 50 kg × 10");
+
+      fireEvent.click(botonDuplicar(/duplicar sentadilla/i));
+      expect(volumen().textContent).toContain("1.000 kg");
+
+      fireEvent.click(botonDuplicar(/duplicar press banca/i));
+      expect(volumen().textContent).toContain("1.800 kg");
+      expect(mejor().textContent).toBe("Mejor serie: 80 kg × 10");
+    });
+
+    test("la serie duplicada persiste tras recargar y se puede eliminar sin afectar la original", () => {
+      render(<SeriesForm ahora={AHORA} />);
+      cargar("Remo", "12", "40");
+      fireEvent.click(botonDuplicar(/duplicar remo/i));
+      cleanup();
+      render(<SeriesForm ahora={AHORA} />);
+      expect(within(lista()).getAllByRole("listitem")).toHaveLength(2);
+      expect(volumen().textContent).toContain("960 kg");
+
+      fireEvent.click(within(lista()).getAllByRole("button", { name: /eliminar remo/i })[1]);
+      expect(within(lista()).getAllByRole("listitem")).toHaveLength(1);
+      expect(guardados()).toHaveLength(1);
+      expect(volumen().textContent).toContain("480 kg");
+    });
+  });
 });
