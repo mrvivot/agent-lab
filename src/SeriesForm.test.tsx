@@ -37,6 +37,7 @@ function esperarEstadoVacio() {
   expect(mensajeVacio()).not.toBeNull();
   expect(mensajeVacio()?.textContent?.trim()).toBe("Todavía no cargaste ninguna serie. ¡Agregá la primera!");
   expect(within(lista()).queryAllByRole("listitem")).toHaveLength(0);
+  expect(screen.queryByTestId("encabezados-registros")).toBeNull();
   expect(screen.queryByLabelText("Volumen total")).toBeNull();
   expect(screen.queryByLabelText("Mejor serie")).toBeNull();
 }
@@ -303,6 +304,224 @@ test("la mejor serie se actualiza al agregar y al eliminar", () => {
   esperarEstadoVacio();
 });
 
+describe("volumen por serie", () => {
+  // Sábado 28/11/2026 a las 22:15, hora local.
+  const AHORA = () => new Date(2026, 10, 28, 22, 15);
+
+  const filas = () => within(lista()).getAllByRole("listitem");
+
+  test("cada fila muestra su propio volumen con formato es-AR (3 × 10 × 50 kg = 1.500 kg)", () => {
+    render(<SeriesForm ahora={AHORA} />);
+    completar({ ejercicio: "Sentadilla", series: "3", repeticiones: "10", peso: "50" });
+    agregar();
+    expect(within(filas()[0]).getByText("1.500 kg")).toBeTruthy();
+  });
+
+  test("con dos series cada fila muestra el suyo y el total sigue igual", () => {
+    render(<SeriesForm ahora={AHORA} />);
+    cargarDos();
+    const [sentadilla, press] = filas();
+    expect(within(sentadilla).getByText("1.500 kg")).toBeTruthy();
+    expect(within(press).getByText("600 kg")).toBeTruthy();
+    expect(within(press).queryByText("1.500 kg")).toBeNull();
+    expect(volumen().textContent).toBe("Volumen total: 2.100 kg");
+  });
+
+  test("usa coma decimal y punto de miles (3 × 10 × 82,5 kg = 2.475 kg; 1 × 1 × 2,5 kg = 2,5 kg)", () => {
+    render(<SeriesForm ahora={AHORA} />);
+    completar({ ejercicio: "Sentadilla", series: "3", repeticiones: "10", peso: "82.5" });
+    agregar();
+    completar({ ejercicio: "Curl", series: "1", repeticiones: "1", peso: "2.5" });
+    agregar();
+    const [sentadilla, curl] = filas();
+    expect(within(sentadilla).getByText("2.475 kg")).toBeTruthy();
+    expect(within(curl).getByText("2,5 kg")).toBeTruthy();
+  });
+
+  test("con peso 0 o 0 series la fila muestra 0 kg", () => {
+    render(<SeriesForm ahora={AHORA} />);
+    completar({ ejercicio: "Dominadas", series: "3", repeticiones: "10", peso: "0" });
+    agregar();
+    completar({ ejercicio: "Remo", series: "0", repeticiones: "10", peso: "40" });
+    agregar();
+    const [dominadas, remo] = filas();
+    expect(within(dominadas).getByText("0 kg")).toBeTruthy();
+    expect(within(remo).getByText("0 kg")).toBeTruthy();
+  });
+
+  test("las series de otros días también muestran su volumen, sin sumar al total de hoy", () => {
+    localStorage.setItem(
+      CLAVE_REGISTROS,
+      JSON.stringify([
+        { id: 1, ejercicio: "Peso muerto", series: 2, repeticiones: 5, peso: 200, fecha: "2026-11-27" },
+        { id: 2, ejercicio: "Remo", series: 3, repeticiones: 12, peso: 40, fecha: "2026-11-28" },
+      ]),
+    );
+    render(<SeriesForm ahora={AHORA} />);
+    const [remo, pesoMuerto] = filas();
+    expect(within(remo).getByText("1.440 kg")).toBeTruthy();
+    expect(within(pesoMuerto).getByText("2.000 kg")).toBeTruthy();
+    expect(volumen().textContent).toBe("Volumen total: 1.440 kg");
+  });
+});
+
+describe("estructura de la fila", () => {
+  // Sábado 28/11/2026 a las 22:15, hora local.
+  const AHORA = () => new Date(2026, 10, 28, 22, 15);
+
+  const filas = () => within(lista()).getAllByRole("listitem");
+  const lineas = (fila: HTMLElement) => Array.from(fila.querySelectorAll("p"));
+  const encabezados = () => screen.getByTestId("encabezados-registros");
+  /** Clases de layout (ancho/flex) de un elemento, para comparar columnas. */
+  const layout = (el: Element) =>
+    Array.from(el.classList).filter((c) => /^(sm:)?(w-|min-w-|flex-1$|shrink)/.test(c)).sort();
+  const GUIONES = /[-‐‑‒–—―×]/;
+
+  test("la segunda línea muestra los datos separados por « · », sin guiones ni rayas", () => {
+    render(<SeriesForm ahora={AHORA} />);
+    completar({ ejercicio: "Sentadilla", series: "3", repeticiones: "10", peso: "50" });
+    agregar();
+    completar({ ejercicio: "Press banca", series: "4", repeticiones: "8", peso: "82.5" });
+    agregar();
+    const [sentadilla, press] = filas();
+
+    expect(lineas(sentadilla)[1].textContent).toBe("3 series · 10 reps · 50 kg");
+    expect(lineas(press)[1].textContent).toBe("4 series · 8 reps · 82.5 kg");
+    for (const fila of [sentadilla, press]) {
+      expect(lineas(fila)[1].textContent).not.toMatch(GUIONES);
+      expect(fila.textContent).not.toMatch(GUIONES);
+    }
+  });
+
+  test("la primera línea es solo el nombre, en font-semibold; la segunda, peso normal y color más suave", () => {
+    render(<SeriesForm ahora={AHORA} />);
+    completar({ ejercicio: "Sentadilla", series: "3", repeticiones: "10", peso: "50" });
+    agregar();
+    const [nombre, datos] = lineas(filas()[0]);
+
+    expect(nombre.textContent).toBe("Sentadilla");
+    expect(Array.from(nombre.classList)).toContain("font-semibold");
+    expect(Array.from(datos.classList)).not.toContain("font-semibold");
+    expect(Array.from(datos.classList)).toContain("text-slate-400");
+    expect(Array.from(nombre.classList)).not.toContain("text-slate-400");
+  });
+
+  test("orden de la fila: nombre y datos, volumen, Duplicar y Eliminar", () => {
+    render(<SeriesForm ahora={AHORA} />);
+    completar({ ejercicio: "Sentadilla", series: "3", repeticiones: "10", peso: "50" });
+    agregar();
+    const fila = filas()[0];
+    const [, datos] = lineas(fila);
+    const valor = within(fila).getByText("1.500 kg");
+    const duplicar = within(fila).getByRole("button", { name: /duplicar sentadilla/i });
+    const eliminar = within(fila).getByRole("button", { name: /eliminar sentadilla/i });
+
+    const sigue = (a: Node, b: Node) =>
+      Boolean(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING);
+    expect(sigue(datos, valor)).toBe(true);
+    expect(sigue(valor, duplicar)).toBe(true);
+    expect(sigue(duplicar, eliminar)).toBe(true);
+  });
+
+  test("Duplicar y Eliminar son botones de ícono: nombre accesible, title, SVG oculto, 40 × 40 px y foco visible", () => {
+    render(<SeriesForm ahora={AHORA} />);
+    completar({ ejercicio: "Sentadilla", series: "3", repeticiones: "10", peso: "50" });
+    agregar();
+    const fila = filas()[0];
+    const duplicar = within(fila).getByRole("button", {
+      name: "Duplicar Sentadilla: 3 series · 10 reps · 50 kg",
+    });
+    const eliminar = within(fila).getByRole("button", {
+      name: "Eliminar Sentadilla: 3 series · 10 reps · 50 kg",
+    });
+
+    // Ya no hay texto visible "Duplicar" / "Eliminar" en la fila.
+    expect(within(fila).queryByText("Duplicar")).toBeNull();
+    expect(within(fila).queryByText("Eliminar")).toBeNull();
+
+    const clases = (el: Element) => Array.from(el.classList);
+    for (const [boton, titulo] of [
+      [duplicar, "Duplicar"],
+      [eliminar, "Eliminar"],
+    ] as const) {
+      expect(boton.getAttribute("title")).toBe(titulo);
+      expect(boton.textContent).toBe("");
+      const svgs = boton.querySelectorAll("svg");
+      expect(svgs).toHaveLength(1);
+      expect(svgs[0].getAttribute("aria-hidden")).toBe("true");
+      // Área táctil de 40 × 40 px (h-10 / w-10 en Tailwind) que no se achica.
+      expect(clases(boton)).toEqual(expect.arrayContaining(["h-10", "w-10", "shrink-0"]));
+      // Foco visible con teclado.
+      expect(clases(boton)).toEqual(
+        expect.arrayContaining(["focus-visible:ring-2", "focus-visible:ring-sky-400"]),
+      );
+    }
+
+    // Mismo estilo y tamaño entre sí: solo cambia el color.
+    const sinColor = (el: Element) => clases(el).filter((c) => !/^text-/.test(c)).sort();
+    expect(sinColor(duplicar)).toEqual(sinColor(eliminar));
+    const [svgDuplicar, svgEliminar] = [duplicar, eliminar].map((b) => b.querySelector("svg")!);
+    for (const attr of ["viewBox", "width", "height", "stroke", "stroke-width", "fill"]) {
+      expect(svgDuplicar.getAttribute(attr)).toBe(svgEliminar.getAttribute(attr));
+    }
+    expect(svgDuplicar.getAttribute("width")).toBe("20");
+    // Duplicar: dos rectángulos superpuestos; Eliminar: un ícono distinto.
+    expect(svgDuplicar.innerHTML).not.toBe(svgEliminar.innerHTML);
+
+    // Los botones siguen funcionando con su nombre accesible.
+    fireEvent.click(duplicar);
+    expect(filas()).toHaveLength(2);
+    fireEvent.click(within(filas()[1]).getByRole("button", { name: /^eliminar sentadilla/i }));
+    expect(filas()).toHaveLength(1);
+  });
+
+  test("cada fila tiene «Volumen:» solo para lectores de pantalla, antes del valor", () => {
+    render(<SeriesForm ahora={AHORA} />);
+    cargarDos();
+    for (const [fila, valor] of [
+      [filas()[0], "1.500 kg"],
+      [filas()[1], "600 kg"],
+    ] as const) {
+      const etiqueta = within(fila).getByText("Volumen:");
+      expect(Array.from(etiqueta.classList)).toContain("sr-only");
+      expect(etiqueta.nextElementSibling?.textContent).toBe(valor);
+      expect(etiqueta.parentElement?.textContent).toBe(`Volumen: ${valor}`);
+    }
+  });
+
+  test("los títulos «Ejercicio» y «Volumen» aparecen una sola vez, arriba de la lista y alineados con las columnas", () => {
+    localStorage.setItem(
+      CLAVE_REGISTROS,
+      JSON.stringify([
+        { id: 1, ejercicio: "Peso muerto", series: 2, repeticiones: 5, peso: 200, fecha: "2026-11-27" },
+        { id: 2, ejercicio: "Remo", series: 3, repeticiones: 12, peso: 40, fecha: "2026-11-28" },
+      ]),
+    );
+    render(<SeriesForm ahora={AHORA} />);
+
+    expect(screen.getAllByTestId("encabezados-registros")).toHaveLength(1);
+    const columnas = Array.from(encabezados().children);
+    expect(columnas.map((c) => c.textContent)).toEqual(["Ejercicio", "Volumen", ""]);
+    // Solo visuales: los lectores de pantalla usan el texto de cada fila.
+    expect(encabezados().getAttribute("aria-hidden")).toBe("true");
+    expect(
+      encabezados().compareDocumentPosition(lista()) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    // Los encabezados de día siguen dentro de la lista, como antes.
+    expect(within(lista()).getAllByRole("heading").map((h) => h.textContent)).toEqual(["Hoy", "Ayer"]);
+
+    for (const fila of filas()) {
+      const [nombre] = lineas(fila);
+      const volumenFila = within(fila).getByText("Volumen:").parentElement!;
+      const botones = within(fila).getByRole("button", { name: /^duplicar/i }).parentElement!;
+      expect(layout(nombre.parentElement!)).toEqual(layout(columnas[0]));
+      expect(layout(volumenFila)).toEqual(layout(columnas[1]));
+      expect(layout(botones)).toEqual(layout(columnas[2]));
+      expect(layout(columnas[1]).length).toBeGreaterThan(0);
+    }
+  });
+});
+
 describe("historial por día", () => {
   // Sábado 28/11/2026 a las 22:15, hora local.
   const AHORA = () => new Date(2026, 10, 28, 22, 15);
@@ -331,7 +550,8 @@ describe("historial por día", () => {
         actual = h.textContent ?? "";
         grupos[actual] = [];
       } else {
-        grupos[actual].push(li.querySelector("span")?.textContent?.split(" — ")[0] ?? "");
+        // La primera línea de cada fila es solo el nombre del ejercicio.
+        grupos[actual].push(li.querySelector("p")?.textContent ?? "");
       }
     }
     return grupos;
@@ -428,8 +648,19 @@ describe("historial por día", () => {
     test("cada serie tiene un botón Duplicar con aria-label que incluye el ejercicio", () => {
       sembrar([reg(1, "Sentadilla", 100, "2026-11-28"), reg(2, "Remo", 40)]);
       render(<SeriesForm ahora={AHORA} />);
-      expect(botonDuplicar(/duplicar sentadilla/i).textContent).toBe("Duplicar");
-      expect(botonDuplicar(/duplicar remo/i).textContent).toBe("Duplicar");
+      // Nombre accesible completo y exacto (sale del aria-label, no del ícono).
+      const sentadilla = within(lista()).getByRole("button", {
+        name: "Duplicar Sentadilla: 1 series · 10 reps · 100 kg",
+      });
+      const remo = within(lista()).getByRole("button", {
+        name: "Duplicar Remo: 1 series · 10 reps · 40 kg",
+      });
+      for (const boton of [sentadilla, remo]) {
+        expect(boton.getAttribute("title")).toBe("Duplicar");
+        // Solo ícono: sin texto visible.
+        expect(boton.textContent).toBe("");
+        expect(boton.querySelector("svg")?.getAttribute("aria-hidden")).toBe("true");
+      }
     });
 
     test("duplicar una serie de otro día la agrega bajo 'Hoy' con los mismos datos y la guarda", () => {

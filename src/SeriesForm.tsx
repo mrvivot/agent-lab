@@ -1,4 +1,4 @@
-import { FormEvent, Fragment, useState } from "react";
+import { FormEvent, Fragment, ReactNode, useState } from "react";
 import { agruparPorDia, fechaLocal, registrosDeHoy } from "./fechas";
 import { cargarRegistros, guardarRegistros } from "./registrosPersistencia";
 import { formatearSerie, mejorSerie } from "./mejorSerie";
@@ -33,6 +33,60 @@ function parseNumero(valor: string, entero: boolean, minimo: number): number | n
   if (entero && !Number.isInteger(n)) return null;
   return n;
 }
+
+/** Segunda línea de cada fila: "3 series · 10 reps · 50 kg". */
+function datosSerie(r: Pick<Registro, "series" | "repeticiones" | "peso">): string {
+  return `${r.series} series · ${r.repeticiones} reps · ${r.peso} kg`;
+}
+
+// Anchos compartidos por los títulos de columna y las filas, para que queden alineados.
+// Acciones: dos botones de 40 px + 4 px de separación = 84 px, igual en celular (~375 px).
+const COL_EJERCICIO = "min-w-0 flex-1";
+const COL_VOLUMEN = "w-24 shrink-0 whitespace-nowrap";
+const COL_ACCIONES = "w-[84px] shrink-0";
+
+// Botón de ícono: 40 × 40 px de área táctil y foco visible al navegar con teclado.
+const BOTON_ICONO =
+  "inline-flex h-10 w-10 shrink-0 items-center justify-center rounded hover:bg-slate-700 " +
+  "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400";
+
+/** Base común de los íconos: mismo tamaño y trazo. Es decorativo; el nombre lo da el botón. */
+function Icono({ children }: { children: ReactNode }) {
+  return (
+    <svg
+      aria-hidden="true"
+      focusable="false"
+      viewBox="0 0 24 24"
+      width="20"
+      height="20"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={2}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    >
+      {children}
+    </svg>
+  );
+}
+
+/** Copiar: dos rectángulos superpuestos. */
+const IconoDuplicar = () => (
+  <Icono>
+    <rect x="9" y="9" width="11" height="11" rx="2" />
+    <path d="M15 9V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v7a2 2 0 0 0 2 2h3" />
+  </Icono>
+);
+
+/** Tacho de basura: tapa, manija, cuerpo y dos ranuras. */
+const IconoEliminar = () => (
+  <Icono>
+    <path d="M4 7h16" />
+    <path d="M9 7V4h6v3" />
+    <path d="M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12" />
+    <path d="M10 11v6M14 11v6" />
+  </Icono>
+);
 
 type Props = {
   /** Devuelve el momento actual. Se inyecta para que los tests no dependan del día. */
@@ -203,7 +257,19 @@ export default function SeriesForm({ ahora = ahoraReal }: Props) {
         </button>
       </form>
 
-      <ul aria-label="Registros" className="mt-6 flex flex-col gap-2">
+      {grupos.length > 0 && (
+        // Títulos de columna solo visuales: cada fila trae su propio texto para lectores de pantalla.
+        <div
+          aria-hidden="true"
+          data-testid="encabezados-registros"
+          className="mt-6 flex items-end gap-2 px-3 text-xs font-medium text-slate-500"
+        >
+          <span className={COL_EJERCICIO}>Ejercicio</span>
+          <span className={`${COL_VOLUMEN} text-right`}>Volumen</span>
+          <span className={COL_ACCIONES} />
+        </div>
+      )}
+      <ul aria-label="Registros" className="mt-2 flex flex-col gap-2">
         {grupos.map((grupo) => (
           <Fragment key={grupo.fecha ?? "sin-fecha"}>
             <li role="presentation" className="mt-2 first:mt-0">
@@ -214,29 +280,36 @@ export default function SeriesForm({ ahora = ahoraReal }: Props) {
             {grupo.registros.map((r) => (
               <li
                 key={r.id}
-                className="flex items-center justify-between gap-2 rounded bg-slate-800 px-3 py-2"
+                className="flex items-center gap-2 rounded bg-slate-800 px-3 py-2"
               >
-                <span>
-                  {r.ejercicio} — {r.series} series × {r.repeticiones} reps — {r.peso} kg
-                </span>
-                <span className="flex gap-1">
+                <div className={COL_EJERCICIO}>
+                  <p className="break-words font-semibold text-slate-100">{r.ejercicio}</p>
+                  <p className="break-words text-sm text-slate-400">{datosSerie(r)}</p>
+                </div>
+                <p className={`${COL_VOLUMEN} text-right text-slate-300 tabular-nums`}>
+                  <span className="sr-only">Volumen: </span>
+                  <span>{formatearVolumen(volumenTotal([r]))}</span>
+                </p>
+                <div className={`${COL_ACCIONES} flex justify-end gap-1`}>
                   <button
                     type="button"
                     onClick={() => duplicar(r)}
-                    aria-label={`Duplicar ${r.ejercicio}: ${r.series} series × ${r.repeticiones} reps — ${r.peso} kg`}
-                    className="rounded px-2 py-1 text-sm text-emerald-300 hover:bg-slate-700"
+                    aria-label={`Duplicar ${r.ejercicio}: ${datosSerie(r)}`}
+                    title="Duplicar"
+                    className={`${BOTON_ICONO} text-emerald-300`}
                   >
-                    Duplicar
+                    <IconoDuplicar />
                   </button>
                   <button
                     type="button"
                     onClick={() => eliminar(r.id)}
-                    aria-label={`Eliminar ${r.ejercicio}: ${r.series} series × ${r.repeticiones} reps — ${r.peso} kg`}
-                    className="rounded px-2 py-1 text-sm text-red-300 hover:bg-slate-700"
+                    aria-label={`Eliminar ${r.ejercicio}: ${datosSerie(r)}`}
+                    title="Eliminar"
+                    className={`${BOTON_ICONO} text-red-300`}
                   >
-                    Eliminar
+                    <IconoEliminar />
                   </button>
-                </span>
+                </div>
               </li>
             ))}
           </Fragment>
