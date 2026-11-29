@@ -39,7 +39,7 @@ test("guarda la lista completa en localStorage cada vez que se agrega un registr
 });
 
 test("no guarda nada si el registro es inválido", () => {
-  render(<SeriesForm />);
+  render(<SeriesForm ahora={AHORA} />);
   agregarRegistro("", "3", "10", "50");
   expect(localStorage.getItem(CLAVE_REGISTROS)).toBeNull();
 });
@@ -51,7 +51,7 @@ test("al montar carga y muestra los registros guardados en localStorage", () => 
   ];
   localStorage.setItem(CLAVE_REGISTROS, JSON.stringify(previos));
 
-  render(<App />);
+  render(<App ahora={AHORA} />);
 
   const items = within(lista()).getAllByRole("listitem");
   expect(items).toHaveLength(2);
@@ -61,11 +61,11 @@ test("al montar carga y muestra los registros guardados en localStorage", () => 
 });
 
 test("los registros sobreviven a desmontar y volver a montar (recarga)", () => {
-  const { unmount } = render(<App />);
+  const { unmount } = render(<App ahora={AHORA} />);
   agregarRegistro("Peso muerto", "5", "5", "100");
   unmount();
 
-  render(<App />);
+  render(<App ahora={AHORA} />);
   const items = within(lista()).getAllByRole("listitem");
   expect(items).toHaveLength(1);
   expect(items[0].textContent).toContain("Peso muerto");
@@ -76,7 +76,7 @@ test("tras cargar registros, los nuevos no repiten id y se agregan al final", ()
     CLAVE_REGISTROS,
     JSON.stringify([{ id: 7, ejercicio: "Curl", series: 3, repeticiones: 12, peso: 15 }]),
   );
-  render(<SeriesForm />);
+  render(<SeriesForm ahora={AHORA} />);
   agregarRegistro("Fondos", "3", "10", "0");
 
   expect(guardados().map((r) => r.id)).toEqual([7, 8]);
@@ -84,7 +84,7 @@ test("tras cargar registros, los nuevos no repiten id y se agregan al final", ()
 });
 
 test("con localStorage vacío arranca con la lista vacía", () => {
-  render(<App />);
+  render(<App ahora={AHORA} />);
   expect(within(lista()).queryAllByRole("listitem")).toHaveLength(0);
 });
 
@@ -99,7 +99,7 @@ test.each([
   ],
 ])("con datos corruptos (%s) arranca con la lista vacía sin romperse", (_, crudo) => {
   localStorage.setItem(CLAVE_REGISTROS, crudo);
-  render(<App />);
+  render(<App ahora={AHORA} />);
 
   expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("Gym Tracker");
   expect(within(lista()).queryAllByRole("listitem")).toHaveLength(0);
