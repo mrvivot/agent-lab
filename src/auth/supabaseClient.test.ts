@@ -1,5 +1,5 @@
 import { beforeEach, expect, test, vi } from "vitest";
-import { crearClienteSupabase } from "./supabaseClient";
+import { crearClienteSupabase, supabase } from "./supabaseClient";
 
 // Se simula el SDK: ningún test crea un cliente real ni sale a la red.
 const { createClient } = vi.hoisted(() => ({
@@ -39,4 +39,9 @@ test("devuelve null si el SDK no puede crear el cliente", () => {
   expect(
     crearClienteSupabase({ VITE_SUPABASE_URL: "no-es-url", VITE_SUPABASE_PUBLISHABLE_KEY: CLAVE_FALSA }),
   ).toBeNull();
+});
+
+test("en los tests el cliente por defecto es null, aunque haya un .env.local", () => {
+  expect(import.meta.env.MODE).toBe("test");
+  expect(supabase).toBeNull();
 });

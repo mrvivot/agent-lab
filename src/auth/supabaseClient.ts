@@ -29,5 +29,10 @@ export function crearClienteSupabase(entorno: Entorno): ClienteAuth | null {
   }
 }
 
-/** Cliente de la app. Es null cuando el entorno no tiene configurado Supabase. */
-export const supabase = crearClienteSupabase(import.meta.env);
+/**
+ * Cliente de la app. Es null cuando el entorno no tiene configurado Supabase.
+ * En los tests (Vitest corre en modo "test") es siempre null, aunque exista un
+ * .env.local con claves: ningún test usa el cliente real.
+ */
+export const supabase: ClienteAuth | null =
+  import.meta.env.MODE === "test" ? null : crearClienteSupabase(import.meta.env);
