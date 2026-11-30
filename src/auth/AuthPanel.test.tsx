@@ -350,7 +350,7 @@ test("login válido llama al cliente con los datos correctos y el foco va al con
   expect(await screen.findByText("ana@ejemplo.com")).not.toBeNull();
   expect(mock.auth.signInWithPassword).toHaveBeenCalledWith({ email: "ana@ejemplo.com", password: "secreta123" });
   expect(mock.auth.signUp).not.toHaveBeenCalled();
-  expect(screen.getByText(/Sesión iniciada como/).textContent).toBe("Sesión iniciada como ana@ejemplo.com");
+  expect(screen.getByText(/Sesión iniciada como/).closest("p")?.textContent).toBe("Sesión iniciada como ana@ejemplo.com");
   expect(screen.queryByRole("dialog")).toBeNull();
   expect(document.activeElement).toBe(screen.getByRole("button", { name: "Cerrar sesión" }));
 });
