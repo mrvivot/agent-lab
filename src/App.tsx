@@ -52,7 +52,7 @@ export default function App({ ahora, clienteAuth }: Props) {
           El header es el bloque contenedor del panel de acceso en pantallas angostas (ancho completo). */}
       <header className="sticky top-0 z-30 border-b border-slate-700 bg-slate-900">
         <div className="mx-auto flex h-16 max-w-5xl items-center justify-between gap-2 px-4">
-          <span className="text-lg font-bold">Gym Tracker</span>
+          <span className="min-w-0 truncate whitespace-nowrap text-lg font-bold">Gym Tracker</span>
           <AuthPanel cliente={clienteAuth} />
         </div>
       </header>
