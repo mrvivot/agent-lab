@@ -66,15 +66,22 @@ const labelDe = (etiqueta: string) => document.querySelector(`label[for="${campo
 const escribir = (etiqueta: string, valor: string) => fireEvent.change(campo(etiqueta), { target: { value: valor } });
 const avatar = (email: string) => screen.getByRole("button", { name: `Cuenta de ${email}` });
 
+const ENFOCABLES = 'a[href], button, input, select, textarea, [tabindex]:not([tabindex="-1"])';
+
 /**
  * Clic afuera con la secuencia completa de un navegador. jsdom no ejecuta la acción por
- * defecto del mousedown (sacar el foco del elemento activo al tocar algo no enfocable):
- * se la simula a mano para que el test falle si el foco se asigna en el mousedown.
+ * defecto del mousedown (enfocar el control tocado o, si no es enfocable, sacar el foco
+ * del elemento activo): se la simula a mano para que el test falle si el foco se asigna
+ * en el mousedown.
  */
 function clicAfuera(destino: Element = document.body) {
   fireEvent.pointerDown(destino);
   const cancelado = !fireEvent.mouseDown(destino);
-  if (!cancelado) (document.activeElement as HTMLElement | null)?.blur();
+  if (!cancelado) {
+    const enfocable = destino.closest<HTMLElement>(ENFOCABLES);
+    if (enfocable) act(() => enfocable.focus());
+    else (document.activeElement as HTMLElement | null)?.blur();
+  }
   fireEvent.pointerUp(destino);
   fireEvent.mouseUp(destino);
   fireEvent.click(destino);
@@ -157,6 +164,18 @@ test("las regiones del snackbar (alert y status) existen vacías antes de recibi
   expect(estado().textContent).toBe("");
 });
 
+test("en pantallas angostas la capa del snackbar tiene fondo opaco (transparente desde sm)", async () => {
+  const mock = crearMock();
+  render(<AuthPanel cliente={mock.cliente} />);
+  await waitFor(() => expect(mock.auth.getSession).toHaveBeenCalled());
+  for (const region of [alerta(), estado()]) {
+    expect(region.classList.contains("bg-slate-900")).toBe(true);
+    expect(region.classList.contains("sm:bg-transparent")).toBe(true);
+    // flow-root: el margen de la tarjeta queda dentro del fondo.
+    expect(region.classList.contains("flow-root")).toBe(true);
+  }
+});
+
 test("el panel es una región no modal: role=region, sin dialog ni aria-modal", async () => {
   await abrir();
   const p = panel();
@@ -202,6 +221,62 @@ test("clic afuera sobre otro elemento de la página también devuelve el foco a 
   clicAfuera(screen.getByRole("heading", { level: 1 }));
   sinPanel();
   expect(document.activeElement).toBe(botonAbrir());
+
+  // Texto no interactivo del tracker: también vuelve a Ingresar.
+  fireEvent.click(botonAbrir());
+  clicAfuera(screen.getByText("Registrá tus entrenamientos"));
+  sinPanel();
+  expect(document.activeElement).toBe(botonAbrir());
+});
+
+/** Renderiza el Gym Tracker sin sesión y abre el panel de acceso. */
+async function abrirEnTracker() {
+  const mock = crearMock();
+  render(<App clienteAuth={mock.cliente} ahora={() => new Date(2026, 10, 28, 22, 15)} />);
+  await waitFor(() => expect(mock.auth.getSession).toHaveBeenCalled());
+  fireEvent.click(botonAbrir());
+  expect(document.activeElement).toBe(campo("Email"));
+}
+
+test("clic afuera sobre un botón del tracker: cierra el panel y el foco queda en ese botón", async () => {
+  await abrirEnTracker();
+  const progreso = screen.getByRole("tab", { name: "Progreso" });
+  clicAfuera(progreso);
+  sinPanel();
+  expect(document.activeElement).toBe(progreso);
+  expect(progreso.getAttribute("aria-selected")).toBe("true");
+});
+
+test("clic afuera sobre un campo del tracker: cierra el panel y el foco queda en ese campo", async () => {
+  await abrirEnTracker();
+  clicAfuera(campo("Ejercicio"));
+  sinPanel();
+  expect(document.activeElement).toBe(campo("Ejercicio"));
+});
+
+test("clic afuera sobre un link: cierra el panel y el foco queda en el link", async () => {
+  const mock = crearMock();
+  render(
+    <>
+      <AuthPanel cliente={mock.cliente} />
+      <a href="#ayuda">Ayuda</a>
+    </>,
+  );
+  await waitFor(() => expect(mock.auth.getSession).toHaveBeenCalled());
+  fireEvent.click(botonAbrir());
+  const link = screen.getByRole("link", { name: "Ayuda" });
+  clicAfuera(link);
+  sinPanel();
+  expect(document.activeElement).toBe(link);
+});
+
+test("clic afuera sobre un control que el navegador no enfoca al tocarlo: igual queda con el foco", async () => {
+  // Safari no enfoca botones ni links con el mouse: sin mousedown que mueva el foco.
+  await abrirEnTracker();
+  const registro = screen.getByRole("tab", { name: "Registro" });
+  fireEvent.click(registro);
+  sinPanel();
+  expect(document.activeElement).toBe(registro);
 });
 
 test("un clic adentro no cierra el panel, tampoco sobre el ícono de mostrar contraseña", async () => {
@@ -715,7 +790,7 @@ test("login exitoso con SIGNED_IN antes de que resuelva: mismo resultado", async
   expect(estado().textContent).toBe("");
 });
 
-test("signup con sesión: llama al cliente, cierra el panel y muestra el snackbar de éxito", async () => {
+test("signup con sesión: llama al cliente, cierra el panel, muestra el snackbar de éxito y el foco va al avatar", async () => {
   const mock = crearMock();
   mock.auth.signUp.mockResolvedValue(conSesion("beto@ejemplo.com"));
   await abrir(mock, "Crear cuenta");
@@ -727,19 +802,38 @@ test("signup con sesión: llama al cliente, cierra el panel y muestra el snackba
   expect(mock.auth.signInWithPassword).not.toHaveBeenCalled();
   sinPanel();
   expect(avatar("beto@ejemplo.com")).not.toBeNull();
+  await waitFor(() => expect(document.activeElement).toBe(avatar("beto@ejemplo.com")));
   expect(alerta().textContent).toBe("");
 });
 
-test("signup sin sesión: no aparece 'Ya iniciaste sesión'", async () => {
+test("signup sin sesión: muestra 'Cuenta creada. Ya podés iniciar sesión.' y no 'Ya iniciaste sesión'", async () => {
+  expect(MENSAJES.cuentaCreadaSinSesion).toBe("Cuenta creada. Ya podés iniciar sesión.");
   const mock = crearMock();
   mock.auth.signUp.mockResolvedValue({ data: { session: null, user: { email: "c@ejemplo.com" } }, error: null });
   await abrir(mock, "Crear cuenta");
   completarRegistro("c@ejemplo.com", "otraclave1");
   enviar();
-  await waitFor(() => expect(mock.auth.signUp).toHaveBeenCalled());
+  await waitFor(() =>
+    expect(within(estado()).getByText("Cuenta creada. Ya podés iniciar sesión.")).not.toBeNull(),
+  );
   await waitFor(() => expect(botonEnviar().disabled).toBe(false));
+  expect(mock.auth.signUp).toHaveBeenCalledTimes(1);
   expect(screen.queryByText(/Ya iniciaste sesión/)).toBeNull();
   expect(screen.queryByRole("button", { name: /^Cuenta de/ })).toBeNull();
+});
+
+test("login sin error y sin sesión: snackbar de error genérico y foco en el botón principal", async () => {
+  const mock = crearMock();
+  mock.auth.signInWithPassword.mockResolvedValue({ data: { session: null, user: null }, error: null });
+  await abrir(mock);
+  completarLogin("ana@ejemplo.com", "secreta123");
+  enviar();
+  await waitFor(() => expect(within(alerta()).getByText(MENSAJES.sinConexion)).not.toBeNull());
+  expect(estado().textContent).toBe("");
+  expect(panel()).not.toBeNull();
+  expect(screen.queryByRole("button", { name: /^Cuenta de/ })).toBeNull();
+  expect(botonEnviar().disabled).toBe(false);
+  await waitFor(() => expect(document.activeElement).toBe(botonEnviar()));
 });
 
 // --- Snackbars ---
@@ -936,6 +1030,53 @@ test("recupera la sesión guardada al recargar", async () => {
   expect(mock.auth.getSession).toHaveBeenCalled();
 });
 
+test("la sesión guardada (getSession o INITIAL_SESSION) no borra lo tipeado", async () => {
+  const mock = crearMock();
+  const sesionGuardada = diferida<unknown>();
+  mock.auth.getSession.mockReturnValue(sesionGuardada.promesa);
+  render(<AuthPanel cliente={mock.cliente} />);
+  fireEvent.click(botonAbrir());
+  fireEvent.click(pestania("Crear cuenta"));
+  completarRegistro("ana@ejemplo.com", "secreta123");
+
+  mock.emitir("INITIAL_SESSION", null);
+  await act(async () => {
+    sesionGuardada.resolver({ data: { session: null }, error: null });
+  });
+  expect(panel()).not.toBeNull();
+  expect(pestania("Crear cuenta").getAttribute("aria-selected")).toBe("true");
+  expect(campo("Email").value).toBe("ana@ejemplo.com");
+  expect(campo("Contraseña").value).toBe("secreta123");
+  expect(campo("Confirmar contraseña").value).toBe("secreta123");
+});
+
+test("una sesión guardada que llega tarde muestra el avatar; salir después sí resetea todo", async () => {
+  const mock = crearMock();
+  const sesionGuardada = diferida<unknown>();
+  mock.auth.getSession.mockReturnValue(sesionGuardada.promesa);
+  render(<AuthPanel cliente={mock.cliente} />);
+  fireEvent.click(botonAbrir());
+  fireEvent.click(pestania("Crear cuenta"));
+  completarRegistro("ana@ejemplo.com", "secreta123");
+
+  await act(async () => {
+    sesionGuardada.resolver({ data: { session: sesionDe("ana@ejemplo.com") }, error: null });
+  });
+  expect(avatar("ana@ejemplo.com")).not.toBeNull();
+  sinPanel();
+  // Un INITIAL_SESSION repetido del mismo usuario no cambia nada.
+  mock.emitir("INITIAL_SESSION", sesionDe("ana@ejemplo.com"));
+  expect(avatar("ana@ejemplo.com")).not.toBeNull();
+
+  mock.emitir("SIGNED_OUT", null);
+  expect(botonAbrir()).not.toBeNull();
+  sinPanel();
+  fireEvent.click(botonAbrir());
+  expect(pestania("Iniciar sesión").getAttribute("aria-selected")).toBe("true");
+  expect(campo("Email").value).toBe("");
+  expect(campo("Contraseña").value).toBe("");
+});
+
 test("se actualiza con onAuthStateChange y se desuscribe al desmontar", async () => {
   const mock = crearMock();
   const { unmount } = render(<AuthPanel cliente={mock.cliente} />);
@@ -1022,6 +1163,7 @@ test("el Gym Tracker se renderiza y funciona con sesión iniciada", async () => 
   render(<App clienteAuth={mock.cliente} ahora={() => new Date(2026, 10, 28, 22, 15)} />);
   const barra = screen.getByRole("banner");
   expect(await within(barra).findByRole("button", { name: "Cuenta de ana@ejemplo.com" })).not.toBeNull();
+  expect(within(barra).queryByRole("button", { name: "Cerrar sesión" })).toBeNull();
 
   expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("Gym Tracker");
   escribir("Ejercicio", "Press banca");

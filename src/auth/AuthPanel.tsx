@@ -95,6 +95,31 @@ const BOTON_ICONO =
   "enabled:hover:bg-slate-700 enabled:hover:text-slate-100 disabled:cursor-not-allowed disabled:opacity-60 " +
   FOCO;
 const SUPERFICIE = "border-y border-slate-700 bg-slate-800 p-4 text-sm shadow-lg sm:rounded sm:border";
+/**
+ * Regiones del snackbar. En pantallas angostas ocupan todo el ancho debajo de la barra:
+ * fondo opaco para que no se vea el contenido de atrás alrededor de la tarjeta.
+ * flow-root evita que el margen de la tarjeta se escape del fondo. Vacías no ocupan lugar.
+ */
+const REGION_AVISO = "flow-root bg-slate-900 sm:bg-transparent";
+
+/** Controles que reciben el foco con un clic (además de los labels, que lo pasan a su campo). */
+const INTERACTIVOS =
+  'a[href], button, input, select, textarea, summary, [tabindex]:not([tabindex="-1"]), ' +
+  '[contenteditable="true"], [contenteditable=""]';
+
+/**
+ * Busca, en el camino del evento, el control interactivo tocado (o el campo de un label).
+ * Devuelve null si el clic fue en una zona no interactiva o si el control ya no está.
+ */
+function controlTocado(camino: EventTarget[]): HTMLElement | null {
+  for (const nodo of camino) {
+    if (!(nodo instanceof HTMLElement)) continue;
+    const control = nodo instanceof HTMLLabelElement ? nodo.control : nodo.matches(INTERACTIVOS) ? nodo : null;
+    if (!control) continue;
+    return control.isConnected && !control.matches(":disabled") ? control : null;
+  }
+  return null;
+}
 
 /** Base de los íconos: decorativos, el nombre lo da el control. */
 function Icono({ children, tamanio = 20 }: { children: ReactNode; tamanio?: number }) {
@@ -327,6 +352,8 @@ export default function AuthPanel({ cliente = supabase }: Props) {
 
   /** Evita el doble envío aunque lleguen dos eventos antes del próximo render. */
   const enviando = useRef(false);
+  /** Usuario actual, para comparar sin esperar al render (los eventos de auth pueden repetirse). */
+  const usuarioActual = useRef<string | null>(null);
   const ultimoAviso = useRef(0);
   /** Contenedor del snackbar, el panel y el desplegable: un clic adentro no es "afuera". */
   const capa = useRef<HTMLDivElement>(null);
@@ -352,30 +379,11 @@ export default function AuthPanel({ cliente = supabase }: Props) {
     setAviso({ id: ultimoAviso.current, tipo, texto });
   };
 
-  // Sesión guardada por Supabase (persiste al recargar) y cambios posteriores.
-  useEffect(() => {
-    if (!cliente) return;
-    let activo = true;
-    cliente.auth
-      .getSession()
-      .then(({ data }) => {
-        if (activo) setUsuario(data.session?.user.email ?? null);
-      })
-      .catch(() => {
-        // Sin sesión recuperable: se queda deslogueado.
-      });
-    const { data } = cliente.auth.onAuthStateChange((_evento, sesion) => {
-      if (activo) setUsuario(sesion?.user.email ?? null);
-    });
-    return () => {
-      activo = false;
-      data.subscription.unsubscribe();
-    };
-  }, [cliente]);
-
-  // Al entrar o salir de la sesión se resetea todo: panel y desplegable cerrados,
-  // email, contraseñas y errores vacíos, y la pestaña vuelve a "Iniciar sesión".
-  useEffect(() => {
+  /**
+   * Al entrar o salir de la sesión se resetea todo: panel y desplegable cerrados,
+   * email, contraseñas y errores vacíos, y la pestaña vuelve a "Iniciar sesión".
+   */
+  const resetear = () => {
     setAbierto(false);
     setMenuAbierto(false);
     setConfirmando(false);
@@ -385,21 +393,59 @@ export default function AuthPanel({ cliente = supabase }: Props) {
     setConfirmar("");
     setVisibles(SIN_VISIBLES);
     setErrores({});
-  }, [usuario]);
+  };
+
+  /**
+   * Cambia el usuario. Resetea el formulario solo al entrar o salir de la sesión
+   * (limpiar = true): no al montar ni al recuperar una sesión guardada, así no se borra
+   * lo que se estaba tipeando. Si el usuario no cambia, no hace nada.
+   */
+  const cambiarUsuario = (nuevo: string | null, limpiar: boolean) => {
+    if (nuevo === usuarioActual.current) return;
+    usuarioActual.current = nuevo;
+    setUsuario(nuevo);
+    if (limpiar) resetear();
+  };
+
+  // Sesión guardada por Supabase (persiste al recargar) y cambios posteriores.
+  useEffect(() => {
+    if (!cliente) return;
+    let activo = true;
+    cliente.auth
+      .getSession()
+      .then(({ data }) => {
+        if (activo) cambiarUsuario(data.session?.user.email ?? null, false);
+      })
+      .catch(() => {
+        // Sin sesión recuperable: se queda deslogueado.
+      });
+    const { data } = cliente.auth.onAuthStateChange((evento, sesion) => {
+      // INITIAL_SESSION trae la sesión guardada: no es entrar ni salir.
+      if (activo) cambiarUsuario(sesion?.user.email ?? null, evento !== "INITIAL_SESSION");
+    });
+    return () => {
+      activo = false;
+      data.subscription.unsubscribe();
+    };
+    // cambiarUsuario solo usa setters y refs: no hace falta resuscribir por ella.
+  }, [cliente]);
 
   // Al abrir el panel, el foco va al primer campo.
   useEffect(() => {
     if (abierto) campos.current.email?.focus();
   }, [abierto]);
 
-  /** Cierra el panel: vacía las contraseñas y los errores, conserva el email y la pestaña. */
-  const cerrarPanel = () => {
+  /**
+   * Cierra el panel: vacía las contraseñas y los errores, conserva el email y la pestaña.
+   * El foco vuelve a "Ingresar", salvo que se indique otro destino (el control tocado afuera).
+   */
+  const cerrarPanel = (destino?: HTMLElement | null) => {
     setAbierto(false);
     setContrasenia("");
     setConfirmar("");
     setVisibles(SIN_VISIBLES);
     setErrores({});
-    controles.current.abrir?.focus();
+    (destino ?? controles.current.abrir)?.focus();
   };
 
   const cerrarMenu = () => {
@@ -411,19 +457,24 @@ export default function AuthPanel({ cliente = supabase }: Props) {
   // Escape o clic afuera cierran el panel o el desplegable, salvo durante un envío.
   // El clic afuera se escucha en "click" (no en "mousedown"): el navegador mueve el foco
   // como acción por defecto del mousedown, y si se lo asignara ahí se lo volvería a sacar.
+  const panelVisible = abierto && !usuario;
   useEffect(() => {
-    if ((!abierto && !menuAbierto) || pendiente) return;
-    const disparador = abierto ? controles.current.abrir : controles.current.avatar;
-    const cerrarActual = abierto ? cerrarPanel : cerrarMenu;
+    if ((!panelVisible && !menuAbierto) || pendiente) return;
+    const disparador = panelVisible ? controles.current.abrir : controles.current.avatar;
     const onClick = (e: MouseEvent) => {
       // composedPath se calcula al despachar el evento: sigue sirviendo si React ya
       // desmontó el elemento tocado (por ejemplo, el ícono del botón de mostrar contraseña).
       const camino = e.composedPath();
       if ((capa.current && camino.includes(capa.current)) || (disparador && camino.includes(disparador))) return;
-      cerrarActual();
+      // Si se tocó un control del tracker (botón, link, campo), el foco queda en ese control;
+      // si se tocó una zona no interactiva, vuelve a "Ingresar".
+      if (panelVisible) cerrarPanel(controlTocado(camino));
+      else cerrarMenu();
     };
     const onKeyDown = (e: globalThis.KeyboardEvent) => {
-      if (e.key === "Escape") cerrarActual();
+      if (e.key !== "Escape") return;
+      if (panelVisible) cerrarPanel();
+      else cerrarMenu();
     };
     document.addEventListener("click", onClick);
     document.addEventListener("keydown", onKeyDown);
@@ -432,7 +483,7 @@ export default function AuthPanel({ cliente = supabase }: Props) {
       document.removeEventListener("keydown", onKeyDown);
     };
     // cerrarPanel y cerrarMenu solo usan setters y refs: no hace falta resuscribir por ellas.
-  }, [abierto, menuAbierto, pendiente]);
+  }, [panelVisible, menuAbierto, pendiente]);
 
   if (!cliente) return null;
 
@@ -493,13 +544,17 @@ export default function AuthPanel({ cliente = supabase }: Props) {
         pedirFoco("enviar");
       } else if (data.session) {
         // Puede que SIGNED_IN ya haya actualizado el usuario: el resultado es el mismo.
-        setUsuario(data.session.user.email ?? null);
+        cambiarUsuario(data.session.user.email ?? null, true);
         if (pedido === "registro") mostrarAviso("exito", MENSAJES.cuentaCreada);
         pedirFoco("avatar");
       } else if (pedido === "registro") {
         setContrasenia("");
         setConfirmar("");
         mostrarAviso("exito", MENSAJES.cuentaCreadaSinSesion);
+      } else {
+        // Login sin error y sin sesión: respuesta inesperada, error genérico (D15).
+        mostrarAviso("error", MENSAJES.sinConexion);
+        pedirFoco("enviar");
       }
     } catch {
       mostrarAviso("error", MENSAJES.sinConexion);
@@ -521,7 +576,7 @@ export default function AuthPanel({ cliente = supabase }: Props) {
         mostrarAviso("error", MENSAJES.logoutFallido);
         pedirFoco("confirmar");
       } else {
-        setUsuario(null);
+        cambiarUsuario(null, true);
         pedirFoco("abrir");
       }
     } catch {
@@ -639,7 +694,7 @@ export default function AuthPanel({ cliente = supabase }: Props) {
             </button>
           ))}
         </div>
-        <button type="button" aria-label="Cerrar" onClick={cerrarPanel} disabled={cargando} className={BOTON_ICONO}>
+        <button type="button" aria-label="Cerrar" onClick={() => cerrarPanel()} disabled={cargando} className={BOTON_ICONO}>
           <IconoCerrar />
         </button>
       </div>
@@ -758,12 +813,12 @@ export default function AuthPanel({ cliente = supabase }: Props) {
           "sm:left-auto sm:right-0 sm:w-96"
         }
       >
-        <div role="alert">
+        <div role="alert" className={REGION_AVISO}>
           {aviso?.tipo === "error" && (
             <Tarjeta key={aviso.id} aviso={aviso} onCerrar={cerrarAvisoConBoton} onExpirar={cerrarAviso} />
           )}
         </div>
-        <div role="status">
+        <div role="status" className={REGION_AVISO}>
           {aviso?.tipo === "exito" && (
             <Tarjeta key={aviso.id} aviso={aviso} onCerrar={cerrarAvisoConBoton} onExpirar={cerrarAviso} />
           )}
